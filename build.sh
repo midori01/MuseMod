@@ -23,14 +23,17 @@ work="build/work"
 rm -rf "$work"
 mkdir -p "$work/classes" "$work/dex" "$work/gen" dist
 python3 scripts/prepare_api.py
-api_jar="build/dependencies/xposed-api-82.jar"
+api_jar="build/dependencies/libxposed-api-102.jar"
+service_jar="build/dependencies/libxposed-service-102.jar"
+interface_jar="build/dependencies/libxposed-interface-102.jar"
 "$aapt_tool" compile --dir res -o "$work/resources.zip"
-"$aapt_tool" link --manifest AndroidManifest.xml -I "$android_jar" -A assets --java "$work/gen" -o "$work/unaligned.apk" "$work/resources.zip"
+"$aapt_tool" link --manifest AndroidManifest.xml -I "$android_jar" --java "$work/gen" -o "$work/unaligned.apk" "$work/resources.zip"
 mapfile -d '' sources < <(find src "$work/gen" -name '*.java' -print0)
-javac --release 11 -cp "$api_jar:$android_jar" -d "$work/classes" "${sources[@]}"
+javac --release 11 -cp "$api_jar:$service_jar:$interface_jar:$android_jar" -d "$work/classes" "${sources[@]}"
 mapfile -d '' classes < <(find "$work/classes" -name '*.class' -print0)
-"$d8_tool" --release --min-api 29 --lib "$android_jar" --classpath "$api_jar" --output "$work/dex" "${classes[@]}"
+"$d8_tool" --release --min-api 29 --lib "$android_jar" --classpath "$api_jar" --output "$work/dex" "${classes[@]}" "$service_jar" "$interface_jar"
 (cd "$work/dex" && zip -q ../unaligned.apk classes.dex)
+zip -q "$work/unaligned.apk" META-INF/xposed/module.prop META-INF/xposed/java_init.list META-INF/xposed/scope.list
 unsigned="dist/MuseMod-$version-unsigned.apk"
 "$align_tool" -f 4 "$work/unaligned.apk" "$unsigned"
 if [[ "$mode" != unsigned ]]; then

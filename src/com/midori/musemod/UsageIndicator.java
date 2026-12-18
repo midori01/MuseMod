@@ -20,10 +20,6 @@ import java.lang.ref.WeakReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-
 final class UsageIndicator {
     private static final String ACTIVITY = "com.facebook.aura.main.AuraMainActivity";
     private static final String METRICS = "com.facebook.aura.header.view.HatchStatusPillMetrics";
@@ -48,41 +44,41 @@ final class UsageIndicator {
     static void install(ClassLoader classLoader) {
         loader = classLoader;
         try {
-            XposedBridge.hookAllMethods(XposedHelpers.findClass(METRICS, classLoader), "setAvatarBoundsInWindow", new XC_MethodHook() {
+            Hooks.hookAllMethods(Hooks.findClass(METRICS, classLoader), "setAvatarBoundsInWindow", new Hooks.Callback() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void after(Hooks.Param param) {
                     avatar = parseRect(param.args[0]);
                 }
             });
-            XposedBridge.hookAllConstructors(XposedHelpers.findClass(NAVIGATOR, classLoader), new XC_MethodHook() {
+            Hooks.hookAllConstructors(Hooks.findClass(NAVIGATOR, classLoader), new Hooks.Callback() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void after(Hooks.Param param) {
                     navigator = new WeakReference<>(param.thisObject);
                 }
             });
-            XposedBridge.hookAllMethods(XposedHelpers.findClass(PILL_HOLDER, classLoader), "getInstance", new XC_MethodHook() {
+            Hooks.hookAllMethods(Hooks.findClass(PILL_HOLDER, classLoader), "getInstance", new Hooks.Callback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+                protected void before(Hooks.Param param) {
                     session = param.args[0];
                 }
             });
-            XposedBridge.hookAllMethods(XposedHelpers.findClass(REPOSITORY, classLoader), "applyDetailsFetchResult", new XC_MethodHook() {
+            Hooks.hookAllMethods(Hooks.findClass(REPOSITORY, classLoader), "applyDetailsFetchResult", new Hooks.Callback() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void after(Hooks.Param param) {
                     TextView view = label;
                     if (view != null) view.post(UsageIndicator::update);
                 }
             });
-            XposedHelpers.findAndHookMethod(Activity.class, "onResume", new XC_MethodHook() {
+            Hooks.findAndHookMethod(Activity.class, "onResume", new Hooks.Callback() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void after(Hooks.Param param) {
                     Activity activity = (Activity) param.thisObject;
                     if (ACTIVITY.equals(activity.getClass().getName())) attach(activity);
                 }
             });
-            XposedBridge.log(MainHook.TAG + ": usage indicator hooks installed");
+            Hooks.log(MainHook.TAG + ": usage indicator hooks installed");
         } catch (Throwable t) {
-            XposedBridge.log(MainHook.TAG + ": usage indicator unavailable: " + t);
+            Hooks.log(MainHook.TAG + ": usage indicator unavailable: " + t);
         }
     }
 
@@ -112,12 +108,12 @@ final class UsageIndicator {
         if (view == null) return;
         try {
             Object details = visible() ? details() : null;
-            Integer week = details != null ? (Integer) XposedHelpers.callMethod(details, "getMonthlyUsedPercent") : null;
+            Integer week = details != null ? (Integer) Hooks.callMethod(details, "getMonthlyUsedPercent") : null;
             if (week == null) {
                 hide(view);
                 return;
             }
-            Integer extra = (Integer) XposedHelpers.callMethod(details, "getPurchasedUsedPercent");
+            Integer extra = (Integer) Hooks.callMethod(details, "getPurchasedUsedPercent");
             boolean dark = (view.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
             CharSequence text = format(week, extra, dark);
             if (!text.toString().equals(String.valueOf(shownText)) || !Boolean.valueOf(dark).equals(shownDark)) {
@@ -136,7 +132,7 @@ final class UsageIndicator {
             hide(view);
             if (!failed) {
                 failed = true;
-                XposedBridge.log(MainHook.TAG + ": usage indicator failed: " + t);
+                Hooks.log(MainHook.TAG + ": usage indicator failed: " + t);
             }
         }
     }
@@ -145,7 +141,7 @@ final class UsageIndicator {
         if (avatar == null || !MainHook.pref(SettingsActivity.KEY_USAGE_INDICATOR, false)) return false;
         Object nav = navigator.get();
         if (nav == null) return false;
-        Object key = XposedHelpers.callMethod(nav, "currentKey", true);
+        Object key = Hooks.callMethod(nav, "currentKey", true);
         String name = key == null ? "" : key.getClass().getName();
         return name.endsWith(".ConversationTabScreenKey") || name.endsWith(".ConversationScreenKey");
     }
@@ -153,17 +149,17 @@ final class UsageIndicator {
     private static Object details() {
         if (session == null) return null;
         if (repository == null || repositorySession != session) {
-            Object companion = XposedHelpers.getStaticObjectField(XposedHelpers.findClass(REPOSITORY, loader), "Companion");
-            repository = XposedHelpers.callMethod(companion, "getInstance", session);
+            Object companion = Hooks.getStaticObjectField(Hooks.findClass(REPOSITORY, loader), "Companion");
+            repository = Hooks.callMethod(companion, "getInstance", session);
             repositorySession = session;
             refreshedAt = 0;
         }
         long now = SystemClock.uptimeMillis();
         if (refreshedAt == 0 || now - refreshedAt > REFRESH_INTERVAL_MS) {
             refreshedAt = now;
-            XposedHelpers.callMethod(repository, "refresh");
+            Hooks.callMethod(repository, "refresh");
         }
-        return XposedHelpers.callMethod(repository, "getCurrentSubscriptionDetails");
+        return Hooks.callMethod(repository, "getCurrentSubscriptionDetails");
     }
 
     private static CharSequence format(int week, Integer extra, boolean dark) {

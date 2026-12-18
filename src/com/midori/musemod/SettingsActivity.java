@@ -1,7 +1,6 @@
 package com.midori.musemod;
 
 import android.app.Activity;
-import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.TypedArray;
@@ -17,16 +16,42 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import io.github.libxposed.service.XposedService;
+import io.github.libxposed.service.XposedServiceHelper;
+
 public class SettingsActivity extends Activity {
     static final String PREFS = "settings";
     static final String KEY_TRANSPARENT_WIDGETS = "transparent_widgets";
     static final String KEY_USAGE_INDICATOR = "usage_indicator";
     static final String KEY_AVATAR_CHROMA_KEY = "avatar_chroma_key";
 
+    private static final String KEY_MIGRATED = "migrated";
+
+    private final List<Runnable> binders = new ArrayList<>();
+    private SharedPreferences prefs;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        SharedPreferences prefs = openPrefs();
+        XposedServiceHelper.registerListener(new XposedServiceHelper.OnServiceListener() {
+            @Override
+            public void onServiceBind(XposedService service) {
+                new Thread(() -> load(service.getRemotePreferences(PREFS))).start();
+            }
+
+            @Override
+            public void onServiceDied(XposedService service) {
+            }
+        });
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -36,11 +61,11 @@ public class SettingsActivity extends Activity {
         version.setPadding(0, dp(4), 0, dp(24));
         content.addView(version);
 
-        content.addView(toggleCard(prefs, KEY_TRANSPARENT_WIDGETS, true, R.string.transparent_widgets_title, R.string.transparent_widgets_summary));
-        LinearLayout indicator = toggleCard(prefs, KEY_USAGE_INDICATOR, false, R.string.usage_indicator_title, R.string.usage_indicator_summary);
+        content.addView(toggleCard(KEY_TRANSPARENT_WIDGETS, true, R.string.transparent_widgets_title, R.string.transparent_widgets_summary));
+        LinearLayout indicator = toggleCard(KEY_USAGE_INDICATOR, false, R.string.usage_indicator_title, R.string.usage_indicator_summary);
         ((LinearLayout.LayoutParams) indicator.getLayoutParams()).topMargin = dp(12);
         content.addView(indicator);
-        LinearLayout chroma = toggleCard(prefs, KEY_AVATAR_CHROMA_KEY, false, R.string.avatar_chroma_key_title, R.string.avatar_chroma_key_summary);
+        LinearLayout chroma = toggleCard(KEY_AVATAR_CHROMA_KEY, false, R.string.avatar_chroma_key_title, R.string.avatar_chroma_key_summary);
         ((LinearLayout.LayoutParams) chroma.getLayoutParams()).topMargin = dp(12);
         content.addView(chroma);
 
@@ -63,13 +88,20 @@ public class SettingsActivity extends Activity {
         setContentView(scroll);
     }
 
-    private LinearLayout toggleCard(SharedPreferences prefs, String key, boolean def, int title, int summary) {
+    // Toggles stay disabled until the framework service hands over the
+    // remote preferences the hooks read.
+    private LinearLayout toggleCard(String key, boolean def, int title, int summary) {
         LinearLayout card = card(title, summary);
         Switch toggle = new Switch(this);
-        toggle.setChecked(prefs.getBoolean(key, def));
-        toggle.setOnCheckedChangeListener((v, checked) -> prefs.edit().putBoolean(key, checked).apply());
+        toggle.setChecked(def);
+        toggle.setEnabled(false);
+        binders.add(() -> {
+            toggle.setChecked(prefs.getBoolean(key, def));
+            toggle.setEnabled(true);
+            toggle.setOnCheckedChangeListener((v, checked) -> prefs.edit().putBoolean(key, checked).apply());
+            card.setOnClickListener(v -> toggle.toggle());
+        });
         card.addView(toggle);
-        card.setOnClickListener(v -> toggle.toggle());
         return card;
     }
 
@@ -106,12 +138,32 @@ public class SettingsActivity extends Activity {
         }).start();
     }
 
-    @SuppressWarnings("deprecation")
-    private SharedPreferences openPrefs() {
+    // Up to 3.0.0 settings went to LSPosed's redirected world-readable
+    // prefs under /data/misc, which only root can read; import them once.
+    private void load(SharedPreferences remote) {
+        if (!remote.contains(KEY_MIGRATED)) {
+            SharedPreferences.Editor editor = remote.edit().putBoolean(KEY_MIGRATED, true);
+            Matcher m = Pattern.compile("<boolean name=\"(\\w+)\" value=\"(true|false)\"").matcher(legacyPrefs());
+            while (m.find()) {
+                if (!remote.contains(m.group(1))) editor.putBoolean(m.group(1), Boolean.parseBoolean(m.group(2)));
+            }
+            editor.commit();
+        }
+        runOnUiThread(() -> {
+            prefs = remote;
+            binders.forEach(Runnable::run);
+        });
+    }
+
+    private String legacyPrefs() {
         try {
-            return getSharedPreferences(PREFS, Context.MODE_WORLD_READABLE);
-        } catch (SecurityException e) {
-            return getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            Process process = new ProcessBuilder("su", "-c", "f=$(ls -t /data/misc/*/prefs/" + getPackageName()
+                + "/" + PREFS + ".xml 2>/dev/null | head -n 1); [ -n \"$f\" ] && cat \"$f\"").start();
+            try (BufferedReader in = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+                return in.lines().collect(Collectors.joining());
+            }
+        } catch (Exception e) {
+            return "";
         }
     }
 

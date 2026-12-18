@@ -11,10 +11,6 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.lang.ref.WeakReference;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-
 final class AvatarChromaKey {
     private static final String AVATAR_KT = "com.facebook.aura.status.view.HatchAnimatedBotAvatarKt";
     private static final String MODIFIER_EXT_KT = "com.facebook.aura.vds.compose.ext.ModifierExtKt";
@@ -52,15 +48,15 @@ final class AvatarChromaKey {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
         try {
             Method contentBlur = null;
-            for (Method m : XposedHelpers.findClass(MODIFIER_EXT_KT, cl).getDeclaredMethods()) {
+            for (Method m : Hooks.findClass(MODIFIER_EXT_KT, cl).getDeclaredMethods()) {
                 if (m.getName().equals("contentBlur") && m.getParameterTypes().length == 2) contentBlur = m;
             }
             if (contentBlur == null) throw new NoSuchMethodException(MODIFIER_EXT_KT + ".contentBlur");
             // contentBlur also paints the config color over the content; the
             // default is 30% black, so use a transparent one.
-            Object config = XposedHelpers.findClass(BLUR_CONFIG, cl)
+            Object config = Hooks.findClass(BLUR_CONFIG, cl)
                 .getConstructor(float.class, long.class).newInstance(25f, 0L);
-            Object marker = Proxy.newProxyInstance(cl, new Class<?>[] {XposedHelpers.findClass(FUNCTION0, cl)},
+            Object marker = Proxy.newProxyInstance(cl, new Class<?>[] {Hooks.findClass(FUNCTION0, cl)},
                 (proxy, m, args) -> {
                     switch (m.getName()) {
                         case "invoke":
@@ -75,18 +71,18 @@ final class AvatarChromaKey {
                     }
                 });
             Method blur = contentBlur;
-            XposedBridge.hookAllMethods(XposedHelpers.findClass(AVATAR_KT, cl), "avatarMediaLayer", new XC_MethodHook() {
+            Hooks.hookAllMethods(Hooks.findClass(AVATAR_KT, cl), "avatarMediaLayer", new Hooks.Callback() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) throws Throwable {
+                protected void after(Hooks.Param param) throws Throwable {
                     if (param.getResult() != null && MainHook.pref(SettingsActivity.KEY_AVATAR_CHROMA_KEY, false)) {
                         param.setResult(blur.invoke(null, param.getResult(), marker));
                     }
                 }
             });
-            XposedHelpers.findAndHookMethod(RenderEffect.class, "createBlurEffect",
-                float.class, float.class, Shader.TileMode.class, new XC_MethodHook() {
+            Hooks.findAndHookMethod(RenderEffect.class, "createBlurEffect",
+                float.class, float.class, Shader.TileMode.class, new Hooks.Callback() {
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
+                    protected void after(Hooks.Param param) {
                         if (keying.get() != Boolean.TRUE) return;
                         keying.set(Boolean.FALSE);
                         param.setResult(effect());
@@ -95,21 +91,21 @@ final class AvatarChromaKey {
             // A resting avatar hands its video off to a SurfaceView behind the
             // window, out of reach of any view effect. Reporting a crashy SoC
             // turns that handoff off and keeps the video on its TextureView.
-            XposedHelpers.findAndHookMethod(RESTING_SURFACE_KT, cl, "isSurfaceHandoffCrashSoc", new XC_MethodHook() {
+            Hooks.findAndHookMethod(RESTING_SURFACE_KT, cl, "isSurfaceHandoffCrashSoc", new Hooks.Callback() {
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+                protected void before(Hooks.Param param) {
                     if (MainHook.pref(SettingsActivity.KEY_AVATAR_CHROMA_KEY, false)) param.setResult(true);
                 }
             });
-            XposedHelpers.findAndHookMethod(Activity.class, "onResume", new XC_MethodHook() {
+            Hooks.findAndHookMethod(Activity.class, "onResume", new Hooks.Callback() {
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void after(Hooks.Param param) {
                     activity = new WeakReference<>((Activity) param.thisObject);
                 }
             });
-            XposedBridge.log(MainHook.TAG + ": avatar chroma key hooks installed");
+            Hooks.log(MainHook.TAG + ": avatar chroma key hooks installed");
         } catch (Throwable t) {
-            XposedBridge.log(MainHook.TAG + ": avatar chroma key unavailable: " + t);
+            Hooks.log(MainHook.TAG + ": avatar chroma key unavailable: " + t);
         }
     }
 

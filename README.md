@@ -38,12 +38,16 @@ Muse after installing or updating the module.
 3. Open MuseMod, choose the options and tap **Force stop Muse**. Widgets pick
    up changes on their next refresh.
 
+Version 3.1.0 moved to libxposed API 102 and needs an LSPosed build that
+supports it. Settings from 3.0.0 are imported once, with root, the first time
+MuseMod opens.
+
 Version 2.0.0 renamed the package from `com.midori.musewidgettransparent` to
 `com.midori.musemod`. Uninstall Muse Widget Transparent 1.x after installing
 MuseMod.
 
 Verified with Muse 20.0.0.26 on a Pixel 10 Pro Fold (Android 17), using LSPosed
-with the legacy Xposed API. Widget avatars were also verified on a Xiaomi
+with libxposed API 102. Widget avatars were also verified on a Xiaomi
 17 Ultra with 1.x. Other Muse versions may rename the hooked classes.
 
 ## Build
@@ -56,7 +60,7 @@ bash build.sh unsigned   # unsigned APK for external signing
 Linux needs JDK 17, Android SDK platform 35 and build-tools (set `ANDROID_HOME`,
 or `MUSEMOD_ANDROID_JAR` and `MUSEMOD_BUILD_TOOLS`). Termux works with the
 `aapt2`, `d8`, `zipalign`, `apksigner` and `openjdk` packages plus an
-`android.jar`. The Xposed API jar is downloaded at build time, checksum verified
+`android.jar`. The libxposed API 102 artifacts are downloaded at build time, checksum verified
 and used for compilation only.
 
 Pushing a `vX.Y.Z` tag that matches `versionName` in `AndroidManifest.xml`

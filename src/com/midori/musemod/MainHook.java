@@ -1,22 +1,16 @@
 package com.midori.musemod;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
-import android.os.SystemClock;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 
-import de.robv.android.xposed.IXposedHookLoadPackage;
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XSharedPreferences;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import io.github.libxposed.api.XposedModule;
 
-public class MainHook implements IXposedHookLoadPackage {
+public class MainHook extends XposedModule {
     static final String TAG = "MuseMod";
-    static final String MODULE_PKG = "com.midori.musemod";
     static final String TARGET_PKG = "com.facebook.aura";
     private static final String TARGET_CLASS = "com.facebook.aura.widgets.homescreen.AgentWidgetStore";
     private static final String COMPONENTS_CLASS = "com.facebook.aura.widgets.homescreen.WidgetComponentsKt";
@@ -24,35 +18,35 @@ public class MainHook implements IXposedHookLoadPackage {
     private static final String BUTTON_COLOR_FIELD = "widgetButtonColor";
     private static final int CORE_BG_DIST = 12;
     private static final int FEATHER_MAX_DIST = 72;
-    private static XSharedPreferences prefs;
-    private static long prefsCheckedAt;
+    private static MainHook instance;
+    private static SharedPreferences prefs;
 
-    static synchronized boolean pref(String key, boolean def) {
-        if (prefs == null) prefs = new XSharedPreferences(MODULE_PKG, SettingsActivity.PREFS);
-        long now = SystemClock.uptimeMillis();
-        if (now - prefsCheckedAt > 1000) {
-            prefsCheckedAt = now;
-            if (prefs.hasFileChanged()) prefs.reload();
+    static boolean pref(String key, boolean def) {
+        try {
+            if (prefs == null) prefs = instance.getRemotePreferences(SettingsActivity.PREFS);
+            return prefs.getBoolean(key, def);
+        } catch (Throwable t) {
+            return def;
         }
-        return prefs.getBoolean(key, def);
     }
 
     @Override
-    public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
-        if (!TARGET_PKG.equals(lpparam.packageName)) {
-            return;
-        }
+    public void onPackageReady(PackageReadyParam param) {
+        if (!TARGET_PKG.equals(param.getPackageName())) return;
+        instance = this;
+        Hooks.init(this);
+        ClassLoader classLoader = param.getClassLoader();
 
         try {
-            XposedHelpers.findAndHookMethod(
+            Hooks.findAndHookMethod(
                 TARGET_CLASS,
-                lpparam.classLoader,
+                classLoader,
                 "loadAvatar",
                 Context.class,
                 String.class,
-                new XC_MethodHook() {
+                new Hooks.Callback() {
                     @Override
-                    protected void afterHookedMethod(MethodHookParam param) {
+                    protected void after(Hooks.Param param) {
                         Object result = param.getResult();
                         if (!(result instanceof Bitmap) || !pref(SettingsActivity.KEY_TRANSPARENT_WIDGETS, true)) {
                             return;
@@ -64,26 +58,26 @@ public class MainHook implements IXposedHookLoadPackage {
                                 param.setResult(processed);
                             }
                         } catch (Throwable t) {
-                            XposedBridge.log(TAG + ": bitmap processing failed: " + t);
+                            Hooks.log(TAG + ": bitmap processing failed: " + t);
                         }
                     }
                 }
             );
-            XposedBridge.log(TAG + ": hooked " + TARGET_CLASS + ".loadAvatar");
+            Hooks.log(TAG + ": hooked " + TARGET_CLASS + ".loadAvatar");
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": failed to hook loadAvatar: " + t);
+            Hooks.log(TAG + ": failed to hook loadAvatar: " + t);
         }
 
-        hookAskBarAvatarCircle(lpparam.classLoader);
-        UsageIndicator.install(lpparam.classLoader);
-        AvatarChromaKey.install(lpparam.classLoader);
+        hookAskBarAvatarCircle(classLoader);
+        UsageIndicator.install(classLoader);
+        AvatarChromaKey.install(classLoader);
     }
 
     // The ask bar draws the avatar on a circle filled with the button color; swap it for a transparent one while that row composes.
     private static void hookAskBarAvatarCircle(ClassLoader classLoader) {
         try {
-            Class<?> agentClass = XposedHelpers.findClass(ASK_BAR_AGENT_CLASS, classLoader);
-            XposedBridge.hookAllMethods(agentClass, "invoke", new XC_MethodHook() {
+            Class<?> agentClass = Hooks.findClass(ASK_BAR_AGENT_CLASS, classLoader);
+            Hooks.hookAllMethods(agentClass, "invoke", new Hooks.Callback() {
                 private final ThreadLocal<int[]> depth = new ThreadLocal<int[]>() {
                     @Override
                     protected int[] initialValue() {
@@ -96,7 +90,7 @@ public class MainHook implements IXposedHookLoadPackage {
                 private boolean failed;
 
                 @Override
-                protected void beforeHookedMethod(MethodHookParam param) {
+                protected void before(Hooks.Param param) {
                     int[] d = depth.get();
                     if (d[0]++ == 0 && pref(SettingsActivity.KEY_TRANSPARENT_WIDGETS, true) && prepare(classLoader)) {
                         setButtonColor(transparentColor);
@@ -104,7 +98,7 @@ public class MainHook implements IXposedHookLoadPackage {
                 }
 
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void after(Hooks.Param param) {
                     int[] d = depth.get();
                     if (--d[0] == 0 && transparentColor != null) {
                         setButtonColor(buttonColor);
@@ -115,8 +109,8 @@ public class MainHook implements IXposedHookLoadPackage {
                     if (transparentColor != null) return true;
                     if (failed) return false;
                     try {
-                        Class<?> components = XposedHelpers.findClass(COMPONENTS_CLASS, cl);
-                        Field field = XposedHelpers.findField(components, BUTTON_COLOR_FIELD);
+                        Class<?> components = Hooks.findClass(COMPONENTS_CLASS, cl);
+                        Field field = Hooks.findField(components, BUTTON_COLOR_FIELD);
                         Object original = field.get(null);
                         Constructor<?> ctor = original.getClass().getDeclaredConstructor(long.class, long.class);
                         ctor.setAccessible(true);
@@ -126,7 +120,7 @@ public class MainHook implements IXposedHookLoadPackage {
                         return true;
                     } catch (Throwable t) {
                         failed = true;
-                        XposedBridge.log(TAG + ": ask bar avatar circle unavailable: " + t);
+                        Hooks.log(TAG + ": ask bar avatar circle unavailable: " + t);
                         return false;
                     }
                 }
@@ -135,13 +129,13 @@ public class MainHook implements IXposedHookLoadPackage {
                     try {
                         buttonField.set(null, color);
                     } catch (Throwable t) {
-                        XposedBridge.log(TAG + ": failed to swap button color: " + t);
+                        Hooks.log(TAG + ": failed to swap button color: " + t);
                     }
                 }
             });
-            XposedBridge.log(TAG + ": hooked " + ASK_BAR_AGENT_CLASS);
+            Hooks.log(TAG + ": hooked " + ASK_BAR_AGENT_CLASS);
         } catch (Throwable t) {
-            XposedBridge.log(TAG + ": failed to hook ask bar avatar: " + t);
+            Hooks.log(TAG + ": failed to hook ask bar avatar: " + t);
         }
     }
 
