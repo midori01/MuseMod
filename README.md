@@ -17,12 +17,18 @@ label above the avatar in chats: the plan usage and the extra token usage that
 Muse lists in Settings. It reads Muse's own subscription data, refreshes it at
 most once a minute while a chat is open, and follows the light and dark themes.
 
-Both options live in the MuseMod app, which opens from the launcher or from
+**Transparent avatar video** (off by default). The avatar in chats and in the
+assistant overlay is an H.264 idle video without an alpha channel, on a solid
+black (dark theme) or white (light theme) disc. The module keys that color out
+of the avatar layer with a GPU shader, so whatever is behind shows through
+around the character. Muse normally moves a resting avatar to a SurfaceView
+behind the window, which no shader can reach, so the option keeps it on its
+TextureView. It costs extra GPU while the avatar is on screen and takes effect
+after Muse restarts.
+
+The options live in the MuseMod app, which opens from the launcher or from
 LSPosed. It also has a **Force stop Muse** shortcut (root required) to restart
 Muse after installing or updating the module.
-
-The avatar inside chats and in the assistant overlay is an H.264 idle video
-without an alpha channel, so its background is left unchanged.
 
 ## Install
 

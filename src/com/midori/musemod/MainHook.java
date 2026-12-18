@@ -76,6 +76,7 @@ public class MainHook implements IXposedHookLoadPackage {
 
         hookAskBarAvatarCircle(lpparam.classLoader);
         UsageIndicator.install(lpparam.classLoader);
+        AvatarChromaKey.install(lpparam.classLoader);
     }
 
     // The ask bar draws the avatar on a circle filled with the button color; swap it for a transparent one while that row composes.

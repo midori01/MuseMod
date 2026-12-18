@@ -21,6 +21,7 @@ public class SettingsActivity extends Activity {
     static final String PREFS = "settings";
     static final String KEY_TRANSPARENT_WIDGETS = "transparent_widgets";
     static final String KEY_USAGE_INDICATOR = "usage_indicator";
+    static final String KEY_AVATAR_CHROMA_KEY = "avatar_chroma_key";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -39,6 +40,9 @@ public class SettingsActivity extends Activity {
         LinearLayout indicator = toggleCard(prefs, KEY_USAGE_INDICATOR, false, R.string.usage_indicator_title, R.string.usage_indicator_summary);
         ((LinearLayout.LayoutParams) indicator.getLayoutParams()).topMargin = dp(12);
         content.addView(indicator);
+        LinearLayout chroma = toggleCard(prefs, KEY_AVATAR_CHROMA_KEY, false, R.string.avatar_chroma_key_title, R.string.avatar_chroma_key_summary);
+        ((LinearLayout.LayoutParams) chroma.getLayoutParams()).topMargin = dp(12);
+        content.addView(chroma);
 
         LinearLayout stop = card(R.string.force_stop_title, R.string.force_stop_summary);
         ((LinearLayout.LayoutParams) stop.getLayoutParams()).topMargin = dp(12);
