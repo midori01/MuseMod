@@ -1,7 +1,8 @@
-package com.midori.musewidgettransparent;
+package com.midori.musemod;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.os.SystemClock;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -9,18 +10,32 @@ import java.lang.reflect.Field;
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XSharedPreferences;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 public class MainHook implements IXposedHookLoadPackage {
-    private static final String TAG = "MuseWidgetTransparent";
-    private static final String TARGET_PKG = "com.facebook.aura";
+    static final String TAG = "MuseMod";
+    static final String MODULE_PKG = "com.midori.musemod";
+    static final String TARGET_PKG = "com.facebook.aura";
     private static final String TARGET_CLASS = "com.facebook.aura.widgets.homescreen.AgentWidgetStore";
     private static final String COMPONENTS_CLASS = "com.facebook.aura.widgets.homescreen.WidgetComponentsKt";
     private static final String ASK_BAR_AGENT_CLASS = "com.facebook.aura.widgets.homescreen.AskBarWidgetKt$AskBarAgent$1";
     private static final String BUTTON_COLOR_FIELD = "widgetButtonColor";
     private static final int CORE_BG_DIST = 12;
     private static final int FEATHER_MAX_DIST = 72;
+    private static XSharedPreferences prefs;
+    private static long prefsCheckedAt;
+
+    static synchronized boolean pref(String key, boolean def) {
+        if (prefs == null) prefs = new XSharedPreferences(MODULE_PKG, SettingsActivity.PREFS);
+        long now = SystemClock.uptimeMillis();
+        if (now - prefsCheckedAt > 1000) {
+            prefsCheckedAt = now;
+            if (prefs.hasFileChanged()) prefs.reload();
+        }
+        return prefs.getBoolean(key, def);
+    }
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
@@ -39,7 +54,7 @@ public class MainHook implements IXposedHookLoadPackage {
                     @Override
                     protected void afterHookedMethod(MethodHookParam param) {
                         Object result = param.getResult();
-                        if (!(result instanceof Bitmap)) {
+                        if (!(result instanceof Bitmap) || !pref(SettingsActivity.KEY_TRANSPARENT_WIDGETS, true)) {
                             return;
                         }
                         Bitmap original = (Bitmap) result;
@@ -60,6 +75,7 @@ public class MainHook implements IXposedHookLoadPackage {
         }
 
         hookAskBarAvatarCircle(lpparam.classLoader);
+        UsageIndicator.install(lpparam.classLoader);
     }
 
     // The ask bar draws the avatar on a circle filled with the button color; swap it for a transparent one while that row composes.
@@ -81,7 +97,7 @@ public class MainHook implements IXposedHookLoadPackage {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam param) {
                     int[] d = depth.get();
-                    if (d[0]++ == 0 && prepare(classLoader)) {
+                    if (d[0]++ == 0 && pref(SettingsActivity.KEY_TRANSPARENT_WIDGETS, true) && prepare(classLoader)) {
                         setButtonColor(transparentColor);
                     }
                 }

@@ -31,8 +31,8 @@ jobs:
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
-          echo "MWT_ANDROID_JAR=$ANDROID_HOME/platforms/android-35/android.jar" >> "$GITHUB_ENV"
-          echo "MWT_BUILD_TOOLS=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
+          echo "MUSEMOD_ANDROID_JAR=$ANDROID_HOME/platforms/android-35/android.jar" >> "$GITHUB_ENV"
+          echo "MUSEMOD_BUILD_TOOLS=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
       - name: Check version
         id: version
         env:
@@ -49,7 +49,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: MuseWidgetTransparent-${{ steps.version.outputs.version }}-debug
+          name: MuseMod-${{ steps.version.outputs.version }}-debug
           path: |
             dist/*-debug.apk
             dist/*-debug.apk.sha256
@@ -81,7 +81,7 @@ jobs:
       - name: Install signing tools
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
-          echo "MWT_BUILD_TOOLS=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
+          echo "MUSEMOD_BUILD_TOOLS=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: unsigned-release
@@ -89,18 +89,18 @@ jobs:
       - name: Sign release APK
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          MWT_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          MWT_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
-          MWT_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          MUSEMOD_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          MUSEMOD_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          MUSEMOD_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
           : "${KEYSTORE_BASE64:?Release signing secrets are required}"
-          export MWT_KEYSTORE="$RUNNER_TEMP/mwt-release.jks"
-          trap 'rm -f "$MWT_KEYSTORE"' EXIT
+          export MUSEMOD_KEYSTORE="$RUNNER_TEMP/musemod-release.jks"
+          trap 'rm -f "$MUSEMOD_KEYSTORE"' EXIT
           umask 077
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$MWT_KEYSTORE"
-          bash scripts/sign.sh "dist/MuseWidgetTransparent-$VERSION-unsigned.apk" release "$VERSION"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$MUSEMOD_KEYSTORE"
+          bash scripts/sign.sh "dist/MuseMod-$VERSION-unsigned.apk" release "$VERSION"
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -109,6 +109,6 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           gh release create "$RELEASE_TAG" \
-            "dist/MuseWidgetTransparent-$VERSION.apk" \
-            "dist/MuseWidgetTransparent-$VERSION.apk.sha256" \
-            --verify-tag --title "Muse Widget Transparent $VERSION" --generate-notes
+            "dist/MuseMod-$VERSION.apk" \
+            "dist/MuseMod-$VERSION.apk.sha256" \
+            --verify-tag --title "MuseMod $VERSION" --generate-notes

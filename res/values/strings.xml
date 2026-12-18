@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Muse Widget Transparent</string>
-    <string name="xposed_description">Blends the agent avatar into Muse home screen widgets in light and dark themes.</string>
+    <string name="app_name">MuseMod</string>
+    <string name="xposed_description">Tweaks for Muse: transparent widget avatars and a usage indicator in chats.</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="transparent_widgets_title">Transparent widget avatars</string>
+    <string name="transparent_widgets_summary">Remove the solid background behind the agent avatar on home screen widgets.</string>
+    <string name="usage_indicator_title">Usage indicator</string>
+    <string name="usage_indicator_summary">Show weekly plan and extra token usage above the avatar in chats.</string>
+    <string name="force_stop_title">Force stop Muse</string>
+    <string name="force_stop_summary">Restarts Muse so hook changes take effect. Requires root.</string>
+    <string name="force_stop_done">Muse stopped</string>
+    <string name="force_stop_denied">Root access denied</string>
+    <string name="settings_note">Changes apply while Muse is running. Widgets pick them up on their next refresh.</string>
 </resources>
