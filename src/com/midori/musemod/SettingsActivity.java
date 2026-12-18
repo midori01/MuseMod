@@ -33,6 +33,7 @@ public class SettingsActivity extends Activity {
     static final String KEY_TRANSPARENT_WIDGETS = "transparent_widgets";
     static final String KEY_USAGE_INDICATOR = "usage_indicator";
     static final String KEY_AVATAR_CHROMA_KEY = "avatar_chroma_key";
+    static final String KEY_RECORDABLE_CALLS = "recordable_calls";
 
     private static final String KEY_MIGRATED = "migrated";
 
@@ -68,6 +69,9 @@ public class SettingsActivity extends Activity {
         LinearLayout chroma = toggleCard(KEY_AVATAR_CHROMA_KEY, false, R.string.avatar_chroma_key_title, R.string.avatar_chroma_key_summary);
         ((LinearLayout.LayoutParams) chroma.getLayoutParams()).topMargin = dp(12);
         content.addView(chroma);
+        LinearLayout calls = toggleCard(KEY_RECORDABLE_CALLS, false, R.string.recordable_calls_title, R.string.recordable_calls_summary);
+        ((LinearLayout.LayoutParams) calls.getLayoutParams()).topMargin = dp(12);
+        content.addView(calls);
 
         LinearLayout stop = card(R.string.force_stop_title, R.string.force_stop_summary);
         ((LinearLayout.LayoutParams) stop.getLayoutParams()).topMargin = dp(12);

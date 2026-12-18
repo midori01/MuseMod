@@ -9,6 +9,8 @@
     <string name="usage_indicator_summary">Show weekly plan and extra token usage above the avatar in chats.</string>
     <string name="avatar_chroma_key_title">Transparent avatar video</string>
     <string name="avatar_chroma_key_summary">Remove the solid background behind the avatar in chats and the assistant overlay. Uses extra GPU while it is on screen.</string>
+    <string name="recordable_calls_title">Recordable calls</string>
+    <string name="recordable_calls_summary">Play the agent\'s voice in calls as media, so screen recording with device audio captures it. Call volume follows media volume.</string>
     <string name="force_stop_title">Force stop Muse</string>
     <string name="force_stop_summary">Restarts Muse so hook changes take effect. Requires root.</string>
     <string name="force_stop_done">Muse stopped</string>

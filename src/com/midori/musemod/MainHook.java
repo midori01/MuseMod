@@ -3,6 +3,7 @@ package com.midori.musemod;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.media.AudioAttributes;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -71,6 +72,26 @@ public class MainHook extends XposedModule {
         hookAskBarAvatarCircle(classLoader);
         UsageIndicator.install(classLoader);
         AvatarChromaKey.install(classLoader);
+        hookCallAudio();
+    }
+
+    // Screen recording captures only media, game and unknown usages, so play
+    // call audio as media when the option is on.
+    private static void hookCallAudio() {
+        try {
+            Hooks.findAndHookMethod(AudioAttributes.Builder.class, "build", new Hooks.Callback() {
+                @Override
+                protected void after(Hooks.Param param) {
+                    AudioAttributes attrs = (AudioAttributes) param.getResult();
+                    if (attrs.getUsage() == AudioAttributes.USAGE_VOICE_COMMUNICATION && pref(SettingsActivity.KEY_RECORDABLE_CALLS, false)) {
+                        param.setResult(new AudioAttributes.Builder(attrs).setUsage(AudioAttributes.USAGE_MEDIA).build());
+                    }
+                }
+            });
+            Hooks.log(TAG + ": hooked call audio attributes");
+        } catch (Throwable t) {
+            Hooks.log(TAG + ": failed to hook call audio: " + t);
+        }
     }
 
     // The ask bar draws the avatar on a circle filled with the button color; swap it for a transparent one while that row composes.
