@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Muse Widget Transparent</string>
+    <string name="xposed_description">Blends the agent avatar into Muse home screen widgets in light and dark themes.</string>
+</resources>
