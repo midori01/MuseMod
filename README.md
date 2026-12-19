@@ -28,6 +28,8 @@ behind the window, which no shader can reach, so the option keeps it on its
 TextureView. It costs extra GPU while the avatar is on screen and takes effect
 after Muse restarts.
 
+The same option keys the white backdrop of the avatar during a call.
+
 **Recordable calls** (off by default). Muse plays the agent's voice in calls
 as voice communication audio, which screen recording cannot capture. The
 option plays it as media instead, so recording with device audio includes it.
