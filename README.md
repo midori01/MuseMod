@@ -16,6 +16,8 @@ draws the ask bar widget's avatar without the button colored circle behind it.
 label above the avatar in chats: the plan usage and the extra token usage that
 Muse lists in Settings. It reads Muse's own subscription data, refreshes it at
 most once a minute while a chat is open, and follows the light and dark themes.
+A value turns amber from 90% and red at 100%. Tapping the label opens Muse's
+usage sheet.
 
 **Transparent avatar video** (off by default). The avatar in chats and in the
 assistant overlay is an H.264 idle video without an alpha channel, on a solid

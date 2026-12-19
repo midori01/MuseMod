@@ -26,6 +26,9 @@ final class UsageIndicator {
     private static final String NAVIGATOR = "com.facebook.aura.navigation.AuraNavigatorImpl";
     private static final String PILL_HOLDER = "com.facebook.aura.status.view.HatchStatusPillStateHolder$Companion";
     private static final String REPOSITORY = "com.facebook.aura.subscription.repo.AuraSubscriptionRepository";
+    private static final String USAGE_SHEET = "com.facebook.aura.navigation.key.AuraSubscriptionSheetKey";
+    private static final String SUBSCRIPTION_PAGE = "com.facebook.aura.navigation.key.AuraSubscriptionPage";
+    private static final String ENTRY_POINT = "com.facebook.aura.navigation.key.SubscriptionPaywallEntryPoint";
     private static final Pattern RECT = Pattern.compile("fromLTRB\\((-?[\\d.]+), (-?[\\d.]+), (-?[\\d.]+), (-?[\\d.]+)\\)");
     private static final long REFRESH_INTERVAL_MS = 60_000;
 
@@ -93,6 +96,7 @@ final class UsageIndicator {
         view.setPadding(h, v, h, v);
         view.setVisibility(View.GONE);
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        view.setOnClickListener(ignored -> openUsage());
         decor.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         decor.getViewTreeObserver().addOnPreDrawListener(() -> {
             if (label == view) update();
@@ -107,7 +111,7 @@ final class UsageIndicator {
         TextView view = label;
         if (view == null) return;
         try {
-            Object details = visible() ? details() : null;
+            Object details = visible() && !((Activity) view.getContext()).isInPictureInPictureMode() ? details() : null;
             Integer week = details != null ? (Integer) Hooks.callMethod(details, "getMonthlyUsedPercent") : null;
             if (week == null) {
                 hide(view);
@@ -122,7 +126,10 @@ final class UsageIndicator {
                 shownText = text;
                 shownDark = dark;
             }
-            position(view);
+            if (!position(view)) {
+                hide(view);
+                return;
+            }
             if (view.getVisibility() != View.VISIBLE) {
                 view.setAlpha(0f);
                 view.setVisibility(View.VISIBLE);
@@ -167,12 +174,34 @@ final class UsageIndicator {
         int secondary = dark ? 0x8CFFFFFF : 0x80000000;
         SpannableStringBuilder text = new SpannableStringBuilder();
         append(text, "Week ", secondary, false);
-        append(text, week + "%", primary, true);
+        append(text, week + "%", level(week, primary, dark), true);
         if (extra != null) {
             append(text, "  \u00B7  Extra ", secondary, false);
-            append(text, extra + "%", primary, true);
+            append(text, extra + "%", level(extra, primary, dark), true);
         }
         return text;
+    }
+
+    private static int level(int percent, int normal, boolean dark) {
+        if (percent >= 100) return dark ? 0xFFFF6B6B : 0xFFD93025;
+        if (percent >= 90) return dark ? 0xFFFFB74D : 0xFFB06000;
+        return normal;
+    }
+
+    // Opens Muse's own usage sheet.
+    private static void openUsage() {
+        try {
+            Object nav = navigator.get();
+            if (nav == null) return;
+            Class<?> pageClass = Hooks.findClass(SUBSCRIPTION_PAGE, loader);
+            Class<?> entryClass = Hooks.findClass(ENTRY_POINT, loader);
+            Object page = Hooks.getStaticObjectField(Hooks.findClass(SUBSCRIPTION_PAGE + "$Usage", loader), "INSTANCE");
+            Object key = Hooks.findClass(USAGE_SHEET, loader).getConstructor(pageClass, entryClass, String.class)
+                .newInstance(page, Hooks.getStaticObjectField(entryClass, "CHAT"), null);
+            Hooks.callMethod(nav, "navigate", key, false);
+        } catch (Throwable t) {
+            Hooks.log(MainHook.TAG + ": failed to open usage: " + t);
+        }
     }
 
     private static void append(SpannableStringBuilder text, String part, int color, boolean strong) {
@@ -189,7 +218,9 @@ final class UsageIndicator {
         view.setBackground(bg);
     }
 
-    private static void position(TextView view) {
+    // False for the expanded call avatar, which is several times its usual size.
+    private static boolean position(TextView view) {
+        if (avatar[2] - avatar[0] > dp(view, 200)) return false;
         view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
         int width = view.getMeasuredWidth(), height = view.getMeasuredHeight();
         WindowInsets insets = view.getRootView().getRootWindowInsets();
@@ -198,6 +229,7 @@ final class UsageIndicator {
         float y = Math.max(minTop, avatar[1] - height - dp(view, 4));
         if (view.getTranslationX() != x) view.setTranslationX(x);
         if (view.getTranslationY() != y) view.setTranslationY(y);
+        return true;
     }
 
     private static void hide(TextView view) {

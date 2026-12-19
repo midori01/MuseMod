@@ -13,7 +13,7 @@
     <string name="transparent_widgets_title">Transparent widget avatars</string>
     <string name="transparent_widgets_summary">Remove the solid background behind the agent avatar on home screen widgets.</string>
     <string name="usage_indicator_title">Usage indicator</string>
-    <string name="usage_indicator_summary">Show weekly plan and extra token usage above the avatar in chats.</string>
+    <string name="usage_indicator_summary">Show weekly plan and extra token usage above the avatar in chats, amber from 90% and red when used up. Tap it for details.</string>
     <string name="avatar_chroma_key_title">Transparent avatar video</string>
     <string name="avatar_chroma_key_summary">Remove the solid background behind the avatar in chats and the assistant overlay. Uses extra GPU while it is on screen.</string>
     <string name="recordable_calls_title">Recordable calls</string>
