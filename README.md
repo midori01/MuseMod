@@ -34,7 +34,9 @@ the change.
 
 The options live in the MuseMod app, which opens from the launcher or from
 LSPosed. It also has a **Force stop Muse** shortcut (root required) to restart
-Muse after installing or updating the module.
+Muse after installing or updating the module. Its header shows whether the
+module is active in LSPosed and links to the latest GitHub release when one is
+newer than the installed version.
 
 ## Install
 

@@ -1,15 +1,23 @@
 package com.midori.musemod;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.TypedArray;
 import android.graphics.Insets;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
+import android.view.Window;
 import android.view.WindowInsets;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -18,12 +26,16 @@ import android.widget.Toast;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+
+import org.json.JSONObject;
 
 import io.github.libxposed.service.XposedService;
 import io.github.libxposed.service.XposedServiceHelper;
@@ -36,16 +48,22 @@ public class SettingsActivity extends Activity {
     static final String KEY_RECORDABLE_CALLS = "recordable_calls";
 
     private static final String KEY_MIGRATED = "migrated";
+    private static final String REPO = "https://github.com/midori01/MuseMod";
+    private static final String LATEST_RELEASE = "https://api.github.com/repos/midori01/MuseMod/releases/latest";
 
     private final List<Runnable> binders = new ArrayList<>();
     private SharedPreferences prefs;
+    private TextView status;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
         XposedServiceHelper.registerListener(new XposedServiceHelper.OnServiceListener() {
             @Override
             public void onServiceBind(XposedService service) {
+                String framework = getString(R.string.status_active, service.getFrameworkName(), service.getFrameworkVersion(), service.getApiVersion());
+                runOnUiThread(() -> setStatus(framework, 0xFF34A853));
                 new Thread(() -> load(service.getRemotePreferences(PREFS))).start();
             }
 
@@ -57,10 +75,7 @@ public class SettingsActivity extends Activity {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20), dp(24), dp(20), dp(24));
-        content.addView(text(getString(R.string.app_name), 28, android.R.attr.textColorPrimary));
-        TextView version = text(getString(R.string.settings_version, versionName()), 14, android.R.attr.textColorSecondary);
-        version.setPadding(0, dp(4), 0, dp(24));
-        content.addView(version);
+        content.addView(header());
 
         content.addView(toggleCard(KEY_TRANSPARENT_WIDGETS, true, R.string.transparent_widgets_title, R.string.transparent_widgets_summary));
         LinearLayout indicator = toggleCard(KEY_USAGE_INDICATOR, false, R.string.usage_indicator_title, R.string.usage_indicator_summary);
@@ -110,18 +125,80 @@ public class SettingsActivity extends Activity {
     }
 
     private LinearLayout card(int title, int summary) {
+        return card(getString(title), getString(summary));
+    }
+
+    private LinearLayout header() {
+        int accent = attrColor(android.R.attr.colorAccent);
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(20), dp(20), dp(20), dp(18));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {alpha(accent, 0x4D), alpha(accent, 0x14)});
+        bg.setCornerRadius(dp(28));
+        header.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(20);
+        header.setLayoutParams(lp);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(getDrawable(R.mipmap.ic_launcher));
+        top.addView(icon, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.setPadding(dp(16), 0, 0, 0);
+        TextView title = text(getString(R.string.app_name), 26, android.R.attr.textColorPrimary);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titles.addView(title);
+        titles.addView(text(getString(R.string.tagline), 14, android.R.attr.textColorSecondary));
+        top.addView(titles);
+        header.addView(top);
+
+        LinearLayout chips = new LinearLayout(this);
+        chips.setPadding(0, dp(18), 0, 0);
+        chips.addView(chip(getString(R.string.settings_version, versionName())));
+        TextView update = chip(getString(R.string.update_checking));
+        chips.addView(update);
+        TextView github = chip(getString(R.string.github));
+        github.setOnClickListener(v -> open(REPO));
+        chips.addView(github);
+        header.addView(chips);
+        checkUpdate(update);
+
+        status = text("", 13, android.R.attr.textColorSecondary);
+        status.setPadding(dp(4), dp(14), 0, 0);
+        header.addView(status);
+        setStatus(getString(R.string.status_inactive), attrColor(android.R.attr.textColorSecondary));
+        return header;
+    }
+
+    private TextView chip(CharSequence value) {
+        TextView view = text(value, 13, android.R.attr.textColorPrimary);
+        view.setPadding(dp(12), dp(6), dp(12), dp(6));
+        view.setBackground(round(alpha(attrColor(android.R.attr.textColorPrimary), 0x1A), dp(16)));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.rightMargin = dp(8);
+        view.setLayoutParams(lp);
+        return view;
+    }
+
+    private void setStatus(String value, int dot) {
+        SpannableString text = new SpannableString("\u25CF  " + value);
+        text.setSpan(new ForegroundColorSpan(dot), 0, 1, 0);
+        status.setText(text);
+    }
+
+    private LinearLayout card(CharSequence title, CharSequence summary) {
         LinearLayout card = new LinearLayout(this);
         card.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(20), dp(18), dp(16), dp(18));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(24));
-        bg.setColor(attrColor(android.R.attr.colorBackgroundFloating));
-        card.setBackground(bg);
+        card.setBackground(round(attrColor(android.R.attr.colorBackgroundFloating), dp(24)));
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
-        labels.addView(text(getString(title), 18, android.R.attr.textColorPrimary));
-        TextView text = text(getString(summary), 14, android.R.attr.textColorSecondary);
+        labels.addView(text(title, 18, android.R.attr.textColorPrimary));
+        TextView text = text(summary, 14, android.R.attr.textColorSecondary);
         text.setPadding(0, dp(2), dp(12), 0);
         labels.addView(text);
         card.addView(labels, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
@@ -184,6 +261,61 @@ public class SettingsActivity extends Activity {
         int color = a.getColor(0, 0);
         a.recycle();
         return color;
+    }
+
+    private void checkUpdate(TextView chip) {
+        new Thread(() -> {
+            try {
+                HttpURLConnection conn = (HttpURLConnection) new URL(LATEST_RELEASE).openConnection();
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                JSONObject release;
+                try (BufferedReader in = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                    release = new JSONObject(in.lines().collect(Collectors.joining()));
+                }
+                String tag = release.getString("tag_name");
+                String url = release.getString("html_url");
+                boolean newer = newer(tag.replaceFirst("^v", ""), versionName());
+                runOnUiThread(() -> {
+                    if (!newer) {
+                        chip.setText(R.string.update_latest);
+                        return;
+                    }
+                    chip.setText(getString(R.string.update_available, tag));
+                    chip.setTextColor(attrColor(android.R.attr.colorBackground));
+                    chip.setBackground(round(attrColor(android.R.attr.colorAccent), dp(16)));
+                    chip.setOnClickListener(v -> open(url));
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> chip.setVisibility(View.GONE));
+            }
+        }).start();
+    }
+
+    private void open(String url) {
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+    }
+
+    private GradientDrawable round(int color, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(radius);
+        return d;
+    }
+
+    private static int alpha(int color, int alpha) {
+        return (color & 0xFFFFFF) | (alpha << 24);
+    }
+
+    private static boolean newer(String latest, String current) {
+        String[] a = latest.split("\\."), b = current.split("\\.");
+        for (int i = 0; i < Math.max(a.length, b.length); i++) {
+            int x = i < a.length ? Integer.parseInt(a[i]) : 0;
+            int y = i < b.length ? Integer.parseInt(b[i]) : 0;
+            if (x != y) return x > y;
+        }
+        return false;
     }
 
     private String versionName() {

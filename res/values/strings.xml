@@ -2,7 +2,14 @@
 <resources>
     <string name="app_name">MuseMod</string>
     <string name="xposed_description">Tweaks for Muse: transparent avatars and a usage indicator in chats.</string>
-    <string name="settings_version">Version %1$s</string>
+    <string name="tagline">Tweaks for Muse</string>
+    <string name="settings_version">v%1$s</string>
+    <string name="github">GitHub</string>
+    <string name="status_active">Active · %1$s %2$s · API %3$d</string>
+    <string name="status_inactive">Not active in LSPosed</string>
+    <string name="update_checking">Checking for updates</string>
+    <string name="update_latest">Up to date</string>
+    <string name="update_available">Update to %1$s</string>
     <string name="transparent_widgets_title">Transparent widget avatars</string>
     <string name="transparent_widgets_summary">Remove the solid background behind the agent avatar on home screen widgets.</string>
     <string name="usage_indicator_title">Usage indicator</string>
