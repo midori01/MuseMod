@@ -22,9 +22,8 @@ import java.util.regex.Pattern;
 
 final class UsageIndicator {
     private static final String ACTIVITY = "com.facebook.aura.main.AuraMainActivity";
-    private static final String METRICS = "com.facebook.aura.header.view.HatchStatusPillMetrics";
-    private static final String NAVIGATOR = "com.facebook.aura.navigation.AuraNavigatorImpl";
-    private static final String PILL_HOLDER = "com.facebook.aura.status.view.HatchStatusPillStateHolder$Companion";
+    private static final String ROOT = "X.1C2";
+    private static final String NAVIGATOR = "X.1Cg";
     private static final String REPOSITORY = "com.facebook.aura.subscription.repo.AuraSubscriptionRepository";
     private static final String USAGE_SHEET = "com.facebook.aura.navigation.key.AuraSubscriptionSheetKey";
     private static final String SUBSCRIPTION_PAGE = "com.facebook.aura.navigation.key.AuraSubscriptionPage";
@@ -33,6 +32,7 @@ final class UsageIndicator {
     private static final long REFRESH_INTERVAL_MS = 60_000;
 
     private static ClassLoader loader;
+    private static Object avatarBounds;
     private static float[] avatar;
     private static WeakReference<Object> navigator = new WeakReference<>(null);
     private static Object session;
@@ -47,10 +47,12 @@ final class UsageIndicator {
     static void install(ClassLoader classLoader) {
         loader = classLoader;
         try {
-            Hooks.hookAllMethods(Hooks.findClass(METRICS, classLoader), "setAvatarBoundsInWindow", new Hooks.Callback() {
+            Hooks.hookAllConstructors(Hooks.findClass(ROOT, classLoader), new Hooks.Callback() {
                 @Override
-                protected void after(Hooks.Param param) {
-                    avatar = parseRect(param.args[0]);
+                protected void after(Hooks.Param param) throws Throwable {
+                    session = param.args[0];
+                    Object metrics = param.args[6];
+                    avatarBounds = Hooks.findField(metrics.getClass(), "A02").get(metrics);
                 }
             });
             Hooks.hookAllConstructors(Hooks.findClass(NAVIGATOR, classLoader), new Hooks.Callback() {
@@ -59,13 +61,7 @@ final class UsageIndicator {
                     navigator = new WeakReference<>(param.thisObject);
                 }
             });
-            Hooks.hookAllMethods(Hooks.findClass(PILL_HOLDER, classLoader), "getInstance", new Hooks.Callback() {
-                @Override
-                protected void before(Hooks.Param param) {
-                    session = param.args[0];
-                }
-            });
-            Hooks.hookAllMethods(Hooks.findClass(REPOSITORY, classLoader), "applyDetailsFetchResult", new Hooks.Callback() {
+            Hooks.hookAllMethods(Hooks.findClass(REPOSITORY, classLoader), "A09", new Hooks.Callback() {
                 @Override
                 protected void after(Hooks.Param param) {
                     TextView view = label;
@@ -112,12 +108,12 @@ final class UsageIndicator {
         if (view == null) return;
         try {
             Object details = visible() && !((Activity) view.getContext()).isInPictureInPictureMode() ? details() : null;
-            Integer week = details != null ? (Integer) Hooks.callMethod(details, "getMonthlyUsedPercent") : null;
+            Integer week = details != null ? (Integer) Hooks.findField(details.getClass(), "A07").get(details) : null;
             if (week == null) {
                 hide(view);
                 return;
             }
-            Integer extra = (Integer) Hooks.callMethod(details, "getPurchasedUsedPercent");
+            Integer extra = (Integer) Hooks.findField(details.getClass(), "A08").get(details);
             boolean dark = (view.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
             CharSequence text = format(week, extra, dark);
             if (!text.toString().equals(String.valueOf(shownText)) || !Boolean.valueOf(dark).equals(shownDark)) {
@@ -145,28 +141,30 @@ final class UsageIndicator {
     }
 
     private static boolean visible() {
-        if (avatar == null || !MainHook.pref(SettingsActivity.KEY_USAGE_INDICATOR, false)) return false;
+        if (avatarBounds == null || !MainHook.pref(SettingsActivity.KEY_USAGE_INDICATOR, false)) return false;
         Object nav = navigator.get();
         if (nav == null) return false;
-        Object key = Hooks.callMethod(nav, "currentKey", true);
+        avatar = parseRect(Hooks.callMethod(avatarBounds, "getValue"));
+        if (avatar == null) return false;
+        Object key = Hooks.callMethod(nav, "ACy", true);
         String name = key == null ? "" : key.getClass().getName();
         return name.endsWith(".ConversationTabScreenKey") || name.endsWith(".ConversationScreenKey");
     }
 
-    private static Object details() {
+    private static Object details() throws ReflectiveOperationException {
         if (session == null) return null;
         if (repository == null || repositorySession != session) {
-            Object companion = Hooks.getStaticObjectField(Hooks.findClass(REPOSITORY, loader), "Companion");
-            repository = Hooks.callMethod(companion, "getInstance", session);
+            repository = Hooks.findClass(REPOSITORY, loader).getMethod("A00", Hooks.findClass("X.54M", loader))
+                .invoke(null, session);
             repositorySession = session;
             refreshedAt = 0;
         }
         long now = SystemClock.uptimeMillis();
         if (refreshedAt == 0 || now - refreshedAt > REFRESH_INTERVAL_MS) {
             refreshedAt = now;
-            Hooks.callMethod(repository, "refresh");
+            Hooks.callMethod(repository, "A0J");
         }
-        return Hooks.callMethod(repository, "getCurrentSubscriptionDetails");
+        return Hooks.callMethod(repository, "A0A");
     }
 
     private static CharSequence format(int week, Integer extra, boolean dark) {
@@ -197,8 +195,8 @@ final class UsageIndicator {
             Class<?> entryClass = Hooks.findClass(ENTRY_POINT, loader);
             Object page = Hooks.getStaticObjectField(Hooks.findClass(SUBSCRIPTION_PAGE + "$Usage", loader), "INSTANCE");
             Object key = Hooks.findClass(USAGE_SHEET, loader).getConstructor(pageClass, entryClass, String.class)
-                .newInstance(page, Hooks.getStaticObjectField(entryClass, "CHAT"), null);
-            Hooks.callMethod(nav, "navigate", key, false);
+                .newInstance(page, Hooks.getStaticObjectField(entryClass, "A05"), null);
+            Hooks.callMethod(nav, "Aev", false, key);
         } catch (Throwable t) {
             Hooks.log(MainHook.TAG + ": failed to open usage: " + t);
         }

@@ -4,22 +4,18 @@ import android.app.Activity;
 import android.content.res.Configuration;
 import android.graphics.RenderEffect;
 import android.graphics.RuntimeShader;
-import android.graphics.Shader;
 import android.os.Build;
 import android.view.View;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.lang.ref.WeakReference;
 
 final class AvatarChromaKey {
-    private static final String AVATAR_KT = "com.facebook.aura.status.view.HatchAnimatedBotAvatarKt";
-    private static final String MODIFIER_EXT_KT = "com.facebook.aura.vds.compose.ext.ModifierExtKt";
-    private static final String BLUR_CONFIG = "com.facebook.aura.vds.compose.ext.BlurConfig";
-    private static final String FUNCTION0 = "kotlin.jvm.functions.Function0";
     private static final String RESTING_SURFACE_KT = "com.facebook.aura.status.view.AvatarRestingSurfaceKt";
-    private static final String CALL_MEDIA_KT = "com.facebook.aura.partners.voice.ui.HatchEmbodimentMediaKt";
+    private static final String CALL_MEDIA_KT = "X.3N0";
     // The chat backdrop is solid black in dark mode and white in light mode. The
     // shader only reads the current pixel: keys that sampled elsewhere in the
     // layer made the whole avatar disappear.
@@ -36,61 +32,24 @@ final class AvatarChromaKey {
         "    a *= c.a;\n" +
         "    return half4(rgb * a, a);\n" +
         "}\n";
-    private static final ThreadLocal<Boolean> callLayer = new ThreadLocal<>();
     private static final RenderEffect[] effects = new RenderEffect[2];
     private static WeakReference<Activity> activity = new WeakReference<>(null);
 
     private AvatarChromaKey() {}
 
-    // The chat and assistant avatars draw their poster image and idle video
-    // inside the layer
-    // returned by avatarMediaLayer. Muse's contentBlur adds a graphicsLayer
-    // with a blur RenderEffect; swapping that blur for the key shader keys
-    // poster and video together before the avatar is composited.
+    // Apply the shader to the graphics layer shared by the poster and idle video.
     static void install(ClassLoader cl) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
         try {
-            Method contentBlur = null;
-            for (Method m : Hooks.findClass(MODIFIER_EXT_KT, cl).getDeclaredMethods()) {
-                if (m.getName().equals("contentBlur") && m.getParameterTypes().length == 2) contentBlur = m;
+            Class<?> modifier = Hooks.findClass("X.2Uh", cl);
+            Class<?> function = Hooks.findClass("kotlin.jvm.functions.Function1", cl);
+            Method graphicsLayer = Hooks.findClass("X.2W1", cl).getMethod("A00", modifier, function);
+            Object layer = layer(cl, function, false);
+            Object callLayer = layer(cl, function, true);
+            // Keep resting video on the TextureView where the shader can reach it.
+            if (MainHook.pref(SettingsActivity.KEY_AVATAR_CHROMA_KEY, false)) {
+                Hooks.findField(Hooks.findClass(RESTING_SURFACE_KT, cl), "A00").setBoolean(null, false);
             }
-            if (contentBlur == null) throw new NoSuchMethodException(MODIFIER_EXT_KT + ".contentBlur");
-            // contentBlur also paints the config color over the content; the
-            // default is 30% black, so use a transparent one.
-            Object config = Hooks.findClass(BLUR_CONFIG, cl)
-                .getConstructor(float.class, long.class).newInstance(25f, 0L);
-            Object marker = marker(cl, config, false);
-            Object callMarker = marker(cl, config, true);
-            Method blur = contentBlur;
-            Hooks.hookAllMethods(Hooks.findClass(AVATAR_KT, cl), "avatarMediaLayer", new Hooks.Callback() {
-                @Override
-                protected void after(Hooks.Param param) throws Throwable {
-                    if (param.getResult() != null && MainHook.pref(SettingsActivity.KEY_AVATAR_CHROMA_KEY, false)) {
-                        param.setResult(blur.invoke(null, param.getResult(), marker));
-                    }
-                }
-            });
-            Hooks.findAndHookMethod(RenderEffect.class, "createBlurEffect",
-                float.class, float.class, Shader.TileMode.class, new Hooks.Callback() {
-                    @Override
-                    protected void after(Hooks.Param param) {
-                        Boolean call = callLayer.get();
-                        if (call == null) return;
-                        callLayer.remove();
-                        Activity a = activity.get();
-                        param.setResult(effect(!call && a != null && (a.getResources().getConfiguration().uiMode
-                            & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES));
-                    }
-                });
-            // A resting avatar hands its video off to a SurfaceView behind the
-            // window, out of reach of any view effect. Reporting a crashy SoC
-            // turns that handoff off and keeps the video on its TextureView.
-            Hooks.findAndHookMethod(RESTING_SURFACE_KT, cl, "isSurfaceHandoffCrashSoc", new Hooks.Callback() {
-                @Override
-                protected void before(Hooks.Param param) {
-                    if (MainHook.pref(SettingsActivity.KEY_AVATAR_CHROMA_KEY, false)) param.setResult(true);
-                }
-            });
             Hooks.findAndHookMethod(Activity.class, "onResume", new Hooks.Callback() {
                 @Override
                 protected void after(Hooks.Param param) {
@@ -98,39 +57,43 @@ final class AvatarChromaKey {
                 }
             });
             Class<?> media = Hooks.findClass(CALL_MEDIA_KT, cl);
-            Hooks.hookAllMethods(media, "HatchEmbodimentMedia-ENUXcNc", new Hooks.Callback() {
+            Hooks.hookAllMethods(media, "A02", new Hooks.Callback() {
                 @Override
                 protected void before(Hooks.Param param) {
-                    // The parent and media layers share backdropColor.
-                    if (keyCall()) param.args[31] = 0L;
+                    if (keyCall()) {
+                        // Clear the default mask bit for backdropColor.
+                        param.args[47] = (int) param.args[47] & ~1;
+                        param.args[51] = 0L;
+                    }
                 }
             });
-            Hooks.hookAllMethods(media, "embodimentMediaLayer-bw27NRU", new Hooks.Callback() {
+            Hooks.hookAllMethods(media, "A00", new Hooks.Callback() {
                 @Override
                 protected void before(Hooks.Param param) throws Throwable {
                     if (keyCall()) {
-                        param.args[0] = blur.invoke(null, param.args[0], callMarker);
+                        param.args[0] = graphicsLayer.invoke(null, param.args[0], callLayer);
                     }
                 }
             });
             // The pill gives the idle avatar and the call overlay separate modifiers.
-            Class<?> pill = Hooks.findClass("com.facebook.aura.status.view.HatchStatusPillKt$HatchStatusPill$6$8$5", cl);
+            Class<?> pill = Hooks.findClass("X.2nM", cl);
             Field takeover = Hooks.findField(pill, "$takeover");
             Field active = Hooks.findField(pill, "$isTakeoverAvatar");
             Field visible = Hooks.findField(pill, "$isHostVisible");
-            Method mediaVisible = takeover.getType().getMethod("isMediaVisible");
-            Class<?> modifier = Hooks.findClass("X.47J", cl);
-            Method alpha = Hooks.findClass("X.1DD", cl).getMethod("A00", modifier, float.class);
-            Hooks.findAndHookMethod(pill, "invoke", modifier, "X.4aI", int.class, new Hooks.Callback() {
+            Field state = Hooks.findField(Hooks.findClass("X.2i3", cl), "A01");
+            Field mediaVisible = Hooks.findField(Hooks.findClass("X.2hv", cl), "A08");
+            Method alpha = Hooks.findClass("X.15S", cl).getMethod("A00", modifier, float.class);
+            Hooks.hookAllMethods(pill, "invoke", new Hooks.Callback() {
                 @Override
                 protected void before(Hooks.Param param) throws Throwable {
                     Object host = param.thisObject;
-                    if (!active.getBoolean(host) || !visible.getBoolean(host)
-                        || !MainHook.pref(SettingsActivity.KEY_AVATAR_CHROMA_KEY, false)) return;
+                    if (!MainHook.pref(SettingsActivity.KEY_AVATAR_CHROMA_KEY, false)) return;
+                    param.args[0] = graphicsLayer.invoke(null, param.args[0], layer);
+                    if (!active.getBoolean(host) || !visible.getBoolean(host)) return;
                     Activity a = activity.get();
                     if (a == null || a.isInPictureInPictureMode()
                         || a.getWindow().getDecorView().getWindowVisibility() != View.VISIBLE) return;
-                    if ((boolean) mediaVisible.invoke(takeover.get(host))) {
+                    if ((boolean) Hooks.callMethod(mediaVisible.get(state.get(takeover.get(host))), "getValue")) {
                         param.args[0] = alpha.invoke(null, param.args[0], 0f);
                     }
                 }
@@ -147,13 +110,19 @@ final class AvatarChromaKey {
         return MainHook.pref(SettingsActivity.KEY_AVATAR_CHROMA_KEY, false) && (a == null || !a.isInPictureInPictureMode());
     }
 
-    private static Object marker(ClassLoader cl, Object config, boolean call) {
-        return Proxy.newProxyInstance(cl, new Class<?>[] {Hooks.findClass(FUNCTION0, cl)},
+    private static Object layer(ClassLoader cl, Class<?> function, boolean call) throws ReflectiveOperationException {
+        Constructor<?> wrap = Hooks.findClass("X.2kT", cl).getConstructor(RenderEffect.class);
+        Method setEffect = Hooks.findClass("X.2aX", cl).getMethod("Axi", Hooks.findClass("X.2Vt", cl));
+        Object unit = Hooks.getStaticObjectField(Hooks.findClass("kotlin.Unit", cl), "INSTANCE");
+        return Proxy.newProxyInstance(cl, new Class<?>[] {function},
             (proxy, m, args) -> {
                 switch (m.getName()) {
                     case "invoke":
-                        callLayer.set(call);
-                        return config;
+                        Activity a = activity.get();
+                        boolean dark = !call && a != null && (a.getResources().getConfiguration().uiMode
+                            & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+                        setEffect.invoke(args[0], wrap.newInstance(effect(dark)));
+                        return unit;
                     case "equals":
                         return proxy == args[0];
                     case "hashCode":

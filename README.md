@@ -58,9 +58,10 @@ Version 2.0.0 renamed the package from `com.midori.musewidgettransparent` to
 `com.midori.musemod`. Uninstall Muse Widget Transparent 1.x after installing
 MuseMod.
 
-Verified with Muse 20.0.0.26 on a Pixel 10 Pro Fold (Android 17), using LSPosed
-with libxposed API 102. Widget avatars were also verified on a Xiaomi
-17 Ultra with 1.x. Other Muse versions may rename the hooked classes.
+This build targets Muse 21.0.0.12.138. Other Muse versions may rename the
+hooked classes. The previous build was verified with Muse 20.0.0.26 on a
+Pixel 10 Pro Fold (Android 17) using LSPosed with libxposed API 102. Widget
+avatars were also verified on a Xiaomi 17 Ultra with 1.x.
 
 ## Build
 
