@@ -58,10 +58,10 @@ Version 2.0.0 renamed the package from `com.midori.musewidgettransparent` to
 `com.midori.musemod`. Uninstall Muse Widget Transparent 1.x after installing
 MuseMod.
 
-This build targets Muse 21.0.0.12.138. Other Muse versions may rename the
-hooked classes. The previous build was verified with Muse 20.0.0.26 on a
-Pixel 10 Pro Fold (Android 17) using LSPosed with libxposed API 102. Widget
-avatars were also verified on a Xiaomi 17 Ultra with 1.x.
+MuseMod uses DexKit on arm64-v8a to find hooks when Muse or MuseMod
+changes version. Target resolution was checked against Muse 21.0.0.12.138
+and 21.0.0.16.138. A Muse update that changes a feature's implementation
+can still disable its hooks.
 
 ## Build
 
@@ -73,8 +73,8 @@ bash build.sh unsigned   # unsigned APK for external signing
 Linux needs JDK 17, Android SDK platform 35 and build-tools (set `ANDROID_HOME`,
 or `MUSEMOD_ANDROID_JAR` and `MUSEMOD_BUILD_TOOLS`). Termux works with the
 `aapt2`, `d8`, `zipalign`, `apksigner` and `openjdk` packages plus an
-`android.jar`. The libxposed API 102 artifacts are downloaded at build time, checksum verified
-and used for compilation only.
+`android.jar`. The build downloads and verifies libxposed API 102, DexKit,
+Kotlin and FlatBuffers. The libxposed API jar is compile-only.
 
 Pushing a `vX.Y.Z` tag that matches `versionName` in `AndroidManifest.xml`
 builds, signs and publishes a release.

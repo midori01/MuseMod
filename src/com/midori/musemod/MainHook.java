@@ -1,22 +1,24 @@
 package com.midori.musemod;
 
-import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.media.AudioAttributes;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.util.Properties;
 
 import io.github.libxposed.api.XposedModule;
 
 public class MainHook extends XposedModule {
     static final String TAG = "MuseMod";
     static final String TARGET_PKG = "com.facebook.aura";
-    private static final String TARGET_CLASS = "com.facebook.aura.widgets.homescreen.WidgetFileStore";
-    private static final String COMPONENTS_CLASS = "X.7oa";
-    private static final String ASK_BAR_AGENT_CLASS = "X.7od";
-    private static final String BUTTON_COLOR_FIELD = "A01";
     private static final int CORE_BG_DIST = 12;
     private static final int FEATHER_MAX_DIST = 72;
     private static MainHook instance;
@@ -35,16 +37,60 @@ public class MainHook extends XposedModule {
     public void onPackageReady(PackageReadyParam param) {
         if (!TARGET_PKG.equals(param.getPackageName())) return;
         instance = this;
-        Hooks.init(this);
         ClassLoader classLoader = param.getClassLoader();
+        Hooks.init(this, classLoader);
+        try {
+            Hooks.targets = targets(param.getApplicationInfo(), getModuleApplicationInfo());
+        } catch (Throwable t) {
+            Hooks.log(TAG + ": target lookup failed: " + t);
+        }
+        hookCallAudio();
+        if (Hooks.targets == null) return;
+        hookWidget();
+        hookAskBarAvatarCircle(classLoader);
+        UsageIndicator.install(classLoader);
+        AvatarChromaKey.install(classLoader);
+    }
+
+    private static Properties targets(ApplicationInfo app, ApplicationInfo module) {
+        File file = new File(app.dataDir, "files/musemod-targets");
+        String version = null;
+        try {
+            Field code = ApplicationInfo.class.getField("longVersionCode");
+            version = code.getLong(app) + "-" + code.getLong(module);
+            try (InputStream in = Files.newInputStream(file.toPath())) {
+                Properties cached = new Properties();
+                cached.load(in);
+                if (version.equals(cached.getProperty("version"))) return cached;
+            }
+        } catch (ReflectiveOperationException | IOException | IllegalArgumentException ignored) {
+        }
 
         try {
-            Hooks.findAndHookMethod(
-                TARGET_CLASS,
-                classLoader,
-                "A01",
-                Context.class,
-                String.class,
+            System.load(module.sourceDir + "!/lib/arm64-v8a/libdexkit.so");
+        } catch (UnsatisfiedLinkError e) {
+            System.loadLibrary("dexkit");
+        }
+        Properties resolved = Targets.resolve(app.sourceDir);
+        if (version != null) {
+            try {
+                Files.createDirectories(file.getParentFile().toPath());
+                File tmp = File.createTempFile("musemod-targets", null, file.getParentFile());
+                try (OutputStream out = Files.newOutputStream(tmp.toPath())) {
+                    resolved.setProperty("version", version);
+                    resolved.store(out, null);
+                }
+                Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException ignored) {
+            }
+        }
+        return resolved;
+    }
+
+    private static void hookWidget() {
+        try {
+            Hooks.require("widget");
+            Hooks.hook(Hooks.method("bitmap"),
                 new Hooks.Callback() {
                     @Override
                     protected void after(Hooks.Param param) {
@@ -65,22 +111,17 @@ public class MainHook extends XposedModule {
                     }
                 }
             );
-            Hooks.log(TAG + ": hooked " + TARGET_CLASS + ".A01");
+            Hooks.log(TAG + ": hooked widget avatar");
         } catch (Throwable t) {
-            Hooks.log(TAG + ": failed to hook A01: " + t);
+            Hooks.log(TAG + ": failed to hook widget avatar: " + t);
         }
-
-        hookAskBarAvatarCircle(classLoader);
-        UsageIndicator.install(classLoader);
-        AvatarChromaKey.install(classLoader);
-        hookCallAudio();
     }
 
     // Screen recording captures only media, game and unknown usages, so play
     // call audio as media when the option is on.
     private static void hookCallAudio() {
         try {
-            Hooks.findAndHookMethod(AudioAttributes.Builder.class, "build", new Hooks.Callback() {
+            Hooks.hook(AudioAttributes.Builder.class.getDeclaredMethod("build"), new Hooks.Callback() {
                 @Override
                 protected void after(Hooks.Param param) {
                     AudioAttributes attrs = (AudioAttributes) param.getResult();
@@ -98,8 +139,8 @@ public class MainHook extends XposedModule {
     // The ask bar draws the avatar on a circle filled with the button color; swap it for a transparent one while that row composes.
     private static void hookAskBarAvatarCircle(ClassLoader classLoader) {
         try {
-            Class<?> agentClass = Hooks.findClass(ASK_BAR_AGENT_CLASS, classLoader);
-            Hooks.hookAllMethods(agentClass, "invoke", new Hooks.Callback() {
+            Hooks.require("ask");
+            Hooks.hook(Hooks.method("row"), new Hooks.Callback() {
                 private final ThreadLocal<int[]> depth = new ThreadLocal<int[]>() {
                     @Override
                     protected int[] initialValue() {
@@ -131,8 +172,8 @@ public class MainHook extends XposedModule {
                     if (transparentColor != null) return true;
                     if (failed) return false;
                     try {
-                        Class<?> components = Hooks.findClass(COMPONENTS_CLASS, cl);
-                        Field field = Hooks.findField(components, BUTTON_COLOR_FIELD);
+                        Class<?> components = Hooks.findClass(Hooks.targets.getProperty("components"), cl);
+                        Field field = Hooks.findField(components, Hooks.targets.getProperty("color"));
                         Object original = field.get(null);
                         Constructor<?> ctor = original.getClass().getDeclaredConstructor(long.class, long.class);
                         ctor.setAccessible(true);
@@ -155,7 +196,7 @@ public class MainHook extends XposedModule {
                     }
                 }
             });
-            Hooks.log(TAG + ": hooked " + ASK_BAR_AGENT_CLASS);
+            Hooks.log(TAG + ": hooked ask bar avatar");
         } catch (Throwable t) {
             Hooks.log(TAG + ": failed to hook ask bar avatar: " + t);
         }

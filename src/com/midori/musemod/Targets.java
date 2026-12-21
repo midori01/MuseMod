@@ -1,0 +1,238 @@
+package com.midori.musemod;
+
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Properties;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import org.luckypray.dexkit.DexKitBridge;
+import org.luckypray.dexkit.query.FindClass;
+import org.luckypray.dexkit.query.FindMethod;
+import org.luckypray.dexkit.query.matchers.ClassMatcher;
+import org.luckypray.dexkit.query.matchers.FieldMatcher;
+import org.luckypray.dexkit.query.matchers.MethodMatcher;
+import org.luckypray.dexkit.result.ClassData;
+import org.luckypray.dexkit.result.FieldData;
+import org.luckypray.dexkit.result.MethodData;
+import org.luckypray.dexkit.result.UsingFieldData;
+
+final class Targets {
+    private static final String STORE = "com.facebook.aura.widgets.homescreen.WidgetFileStore";
+    private static final String REPO = "com.facebook.aura.subscription.repo.AuraSubscriptionRepository";
+    static final String ENTRY = "com.facebook.aura.navigation.key.SubscriptionPaywallEntryPoint";
+    static final String REST = "com.facebook.aura.status.view.AvatarRestingSurfaceKt";
+    private static final String STATE = "androidx.compose.runtime.MutableState";
+    private static final String FUNCTION = "kotlin.jvm.functions.Function1";
+    private final DexKitBridge dex;
+    private final Properties result = new Properties();
+
+    private Targets(DexKitBridge dex) {
+        this.dex = dex;
+    }
+
+    static Properties resolve(String apk) {
+        try (DexKitBridge dex = DexKitBridge.create(apk)) {
+            dex.setThreadNum(2);
+            Targets t = new Targets(dex);
+            t.group("widget", t::widget);
+            t.group("ask", t::ask);
+            t.group("usage", t::usage);
+            t.group("graphics", t::graphics);
+            t.group("pill", t::pill);
+            t.group("rest", t::rest);
+            t.group("call", t::call);
+            t.group("takeover", t::takeover);
+            return t.result;
+        }
+    }
+
+    private void group(String name, Runnable resolve) {
+        try {
+            resolve.run();
+        } catch (RuntimeException e) {
+            result.setProperty("error." + name, e.toString());
+        }
+    }
+
+    private static <T> T one(String target, Stream<T> matches) {
+        List<T> list = matches.distinct().collect(Collectors.toList());
+        if (list.size() != 1) throw new IllegalStateException(target + " matches=" + list.size());
+        return list.get(0);
+    }
+
+    private ClassData named(String name) {
+        ClassData type = dex.getClassData(name);
+        if (type == null) throw new IllegalStateException(name);
+        return type;
+    }
+
+    private Stream<MethodData> find(MethodMatcher matcher) {
+        return dex.findMethod(FindMethod.create().matcher(matcher)).stream();
+    }
+
+    private static Stream<FieldData> fields(MethodData m) {
+        return m.getUsingFields().stream().map(UsingFieldData::getField);
+    }
+
+    private static boolean params(MethodData m, String... types) {
+        return m.getParamTypeNames().equals(Arrays.asList(types));
+    }
+
+    private MethodData method(String key, Stream<MethodData> matches) {
+        MethodData m = one(key, matches);
+        result.setProperty(key, m.getDescriptor());
+        return m;
+    }
+
+    private void widget() {
+        method("bitmap", named(STORE).getMethods().stream()
+            .filter(m -> params(m, "android.content.Context", "java.lang.String")
+                && m.getReturnTypeName().equals("android.graphics.Bitmap")
+                && m.getInvokes().stream().anyMatch(i -> i.getName().equals("decodeFile"))));
+    }
+
+    private void ask() {
+        MethodData row = method("row", find(MethodMatcher.create().name("invoke").usingNumbers(0x59a8428e)));
+        FieldData color = one("button color", fields(row).filter(f -> Modifier.isStatic(f.getModifiers()))
+            .filter(f -> f.getDeclaredClass().getMethods().stream().filter(m -> m.getName().equals("<clinit>"))
+                .anyMatch(m -> m.getInvokes().stream().anyMatch(i -> i.getName().equals("<init>") && params(i, "long", "long")))));
+        result.setProperty("components", color.getClassName());
+        result.setProperty("color", color.getName());
+    }
+
+    private void usage() {
+        ClassData root = one("root", dex.findClass(FindClass.create().matcher(ClassMatcher.create()
+            .addField(FieldMatcher.create().name("$statusPillMetrics"))
+            .addField(FieldMatcher.create().name("$session")))).stream());
+        MethodData ctor = method("root", root.getMethods().stream().filter(m -> m.getName().equals("<init>")));
+        for (String key : new String[]{"session", "statusPillMetrics"}) {
+            String type = one(key, root.getFields().stream().filter(f -> f.getName().equals("$" + key))).getTypeName();
+            result.setProperty(key, type);
+            List<String> args = ctor.getParamTypeNames();
+            if (args.indexOf(type) < 0 || args.indexOf(type) != args.lastIndexOf(type)) throw new IllegalStateException(key);
+            result.setProperty(key + "Index", String.valueOf(args.indexOf(type)));
+        }
+        String metrics = result.getProperty("statusPillMetrics");
+        String rect = one("rectangle", find(MethodMatcher.create().name("toString").usingStrings("Rect.fromLTRB("))
+            .filter(m -> m.getUsingStrings().contains("Rect.fromLTRB("))).getClassName();
+        MethodData bounds = one("avatar bounds", find(MethodMatcher.create().returnType("boolean")
+            .paramTypes(metrics, null)).filter(m -> m.getClassName().equals(m.getParamTypeNames().get(1))
+                && m.getInvokes().stream().anyMatch(i -> i.getReturnTypeName().equals(rect))
+                && fields(m).filter(f -> f.getClassName().equals(metrics) && f.getTypeName().equals(STATE)).count() == 2));
+        // The geometry check reads the avatar rectangle before the pill rectangle.
+        result.setProperty("bounds", fields(bounds).filter(f -> f.getClassName().equals(metrics)
+            && f.getTypeName().equals(STATE)).findFirst().get().getName());
+
+        ClassData nav = method("nav", find(MethodMatcher.create().name("<init>")
+            .paramTypes("androidx.navigation3.runtime.NavBackStack"))
+            .filter(c -> c.getDeclaredClass().getMethods().stream().anyMatch(m -> m.getUsingStrings().stream()
+                .anyMatch(s -> s.contains("com.facebook.aura.navigation.AuraTabRootNavKey"))))).getDeclaredClass();
+        MethodData current = method("current", nav.getMethods().stream().filter(m -> params(m, "boolean")
+            && m.getInvokes().stream().anyMatch(i -> i.getName().equals("listIterator"))));
+        method("navigate", nav.getMethods().stream().filter(m -> params(m, "boolean", current.getReturnTypeName())
+            && m.getReturnTypeName().equals("void")));
+
+        List<MethodData> repo = named(REPO).getMethods();
+        method("instance", repo.stream().filter(m -> m.getReturnTypeName().equals(REPO)
+            && params(m, result.getProperty("session"))));
+        method("apply", repo.stream().filter(m -> m.getParamCount() == 2 && m.getParamTypeNames().get(0).equals(REPO)
+            && m.getReturnTypeName().equals("void") && m.getInvokes().stream()
+                .anyMatch(i -> i.getClassName().equals("java.util.concurrent.atomic.AtomicReference"))));
+        method("refresh", repo.stream().filter(m -> params(m) && m.getReturnTypeName().equals("void")
+            && m.getInvokes().stream().anyMatch(i -> i.getReturnTypeName().equals("boolean") && i.getParamCount() == 3)));
+        MethodData details = method("details", repo.stream().filter(m -> params(m)
+            && !m.getReturnTypeName().equals("void") && m.getInvokes().stream().anyMatch(i -> i.getName().equals("getValue"))));
+        String type = details.getReturnTypeName();
+        MethodData init = one("details constructor", details.getReturnType().getMethods().stream()
+            .filter(m -> m.getName().equals("<init>")));
+        // Constructor stores monthly usage before purchased usage.
+        List<String> percents = fields(init).filter(f -> f.getClassName().equals(type)
+            && f.getTypeName().equals("java.lang.Integer")).map(FieldData::getName).collect(Collectors.toList());
+        if (percents.size() != 2) throw new IllegalStateException("usage percentages");
+        result.setProperty("week", percents.get(0));
+        result.setProperty("extra", percents.get(1));
+
+        String key = "com.facebook.aura.navigation.key.";
+        named("com.facebook.aura.main.AuraMainActivity");
+        named(key + "ConversationTabScreenKey");
+        named(key + "ConversationScreenKey");
+        String page = key + "AuraSubscriptionPage";
+        one("usage page", named(page + "$Usage").getFields().stream().filter(f -> f.getName().equals("INSTANCE")));
+        method("sheet", named(key + "AuraSubscriptionSheetKey").getMethods().stream()
+            .filter(m -> m.getName().equals("<init>") && params(m, page, ENTRY, "java.lang.String")));
+        MethodData entries = one("entry points", named(ENTRY).getMethods().stream()
+            .filter(m -> m.getName().equals("<clinit>")));
+        // Some enum values have no field. Follow the CHAT string to its sput-object.
+        List<String> strings = entries.getUsingStrings();
+        List<UsingFieldData> uses = entries.getUsingFields();
+        List<String> chat = new ArrayList<>();
+        int string = -1, field = -1;
+        for (String op : entries.getOpNames()) {
+            if (op.startsWith("const-string")) string++;
+            if (op.startsWith("sput") || op.startsWith("sget") || op.startsWith("iput") || op.startsWith("iget")) field++;
+            if (op.equals("sput-object") && string >= 0 && strings.get(string).equals("CHAT")) {
+                FieldData f = uses.get(field).getField();
+                if (f.getTypeName().equals(ENTRY)) chat.add(f.getName());
+            }
+        }
+        result.setProperty("chatEntry", one("CHAT", chat.stream()));
+    }
+
+    private void graphics() {
+        MethodData wrap = method("wrapper", find(MethodMatcher.create().name("<init>").paramTypes("android.graphics.RenderEffect")));
+        String effect = wrap.getDeclaredClass().getSuperClass().getName();
+        MethodData setter = method("effect", find(MethodMatcher.create().paramTypes(effect).returnType("void"))
+            .filter(m -> Modifier.isAbstract(m.getModifiers()) && m.getDeclaredClass().getMethods().size() > 1));
+        String scope = setter.getDeclaredClass().getDescriptor();
+        method("graphicsLayer", find(MethodMatcher.create().paramTypes(null, FUNCTION))
+            .filter(m -> m.getReturnTypeName().equals(m.getParamTypeNames().get(0))
+                && m.getAnnotations().toString().contains(scope)));
+    }
+
+    private void rest() {
+        result.setProperty("handoff", one("handoff", named(REST).getFields().stream()
+            .filter(f -> Modifier.isStatic(f.getModifiers()) && f.getTypeName().equals("boolean"))).getName());
+    }
+
+    private void pill() {
+        method("idle", find(MethodMatcher.create().name("invoke").usingNumbers(-0x735f578e))
+            .filter(m -> params(m, "java.lang.Object", "java.lang.Object", "java.lang.Object")));
+    }
+
+    private void call() {
+        MethodData media = method("media", find(MethodMatcher.create().usingNumbers(0x60549291))
+            .filter(m -> m.getParamCount() > 51 && m.getParamTypeNames().get(47).equals("int")
+                && m.getParamTypeNames().get(51).equals("long")));
+        result.setProperty("mask", "47");
+        result.setProperty("backdrop", "51");
+        method("callLayer", media.getInvokes().stream().filter(m -> m.getClassName().equals(media.getClassName())
+            && m.getParamCount() == 4 && m.getParamTypeNames().get(3).equals("long")
+            && m.getInvokes().stream().anyMatch(i -> params(i, m.getReturnTypeName(), FUNCTION))
+            && m.getParamTypeNames().get(0).equals(m.getReturnTypeName())));
+    }
+
+    private void takeover() {
+        if (!result.containsKey("idle")) return;
+        MethodData pill = dex.getMethodData(result.getProperty("idle"));
+        for (String name : new String[]{"$takeover", "$isTakeoverAvatar", "$isHostVisible"})
+            one(name, pill.getDeclaredClass().getFields().stream().filter(f -> f.getName().equals(name)));
+        FieldData visible = one("media visibility", fields(pill).filter(f -> f.getTypeName().equals(STATE)
+            && !f.getClassName().equals(pill.getClassName())));
+        FieldData state = one("takeover state", fields(pill).filter(f -> f.getTypeName().equals(visible.getClassName())));
+        result.setProperty("takeover", state.getClassName());
+        result.setProperty("state", state.getName());
+        result.setProperty("stateClass", visible.getClassName());
+        result.setProperty("visible", visible.getName());
+        ClassData box = one("box", pill.getDeclaredClass().getFields().stream()
+            .filter(f -> f.getName().equals("$this_Box"))).getType();
+        String modifier = one("modifier", box.getMethods().stream()
+            .filter(m -> m.getParamCount() == 1 && m.getReturnTypeName().equals(m.getParamTypeNames().get(0)))).getReturnTypeName();
+        // Alpha compares with 1f before allocating the layer. Rotation compares with zero.
+        method("alpha", find(MethodMatcher.create().paramTypes(modifier, "float").returnType(modifier))
+            .filter(m -> !Modifier.isAbstract(m.getModifiers()) && m.getOpNames().get(0).equals("const/high16") && m.getInvokes().stream()
+                .anyMatch(i -> i.getName().equals("<init>") && i.getParamCount() == 11)));
+    }
+}

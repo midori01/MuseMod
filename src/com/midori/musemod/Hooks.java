@@ -2,20 +2,25 @@ package com.midori.musemod;
 
 import android.util.Log;
 
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.Properties;
 
 import io.github.libxposed.api.XposedModule;
 
 // Before/after callbacks on top of the API 102 interceptor chain.
 final class Hooks {
     private static XposedModule module;
+    private static ClassLoader loader;
+    static Properties targets;
 
     private Hooks() {}
 
-    static void init(XposedModule m) {
+    static void init(XposedModule m, ClassLoader cl) {
+        loader = cl;
         module = m;
     }
 
@@ -53,7 +58,7 @@ final class Hooks {
         }
     }
 
-    private static void hook(Executable executable, Callback callback) {
+    static void hook(Executable executable, Callback callback) {
         executable.setAccessible(true);
         module.hook(executable).intercept(chain -> {
             Param param = new Param(chain.getThisObject(), chain.getArgs().toArray());
@@ -74,39 +79,32 @@ final class Hooks {
         }
     }
 
-    static void hookAllMethods(Class<?> clazz, String name, Callback callback) {
-        int hooked = 0;
-        for (Method m : clazz.getDeclaredMethods()) {
-            if (m.getName().equals(name)) {
-                hook(m, callback);
-                hooked++;
-            }
+    static void require(String... groups) {
+        for (String group : groups) {
+            String error = targets.getProperty("error." + group);
+            if (error != null) throw new IllegalStateException(group + ": " + error);
         }
-        if (hooked == 0) throw new NoSuchMethodError(clazz.getName() + "." + name);
     }
 
-    static void hookAllConstructors(Class<?> clazz, Callback callback) {
-        Constructor<?>[] ctors = clazz.getDeclaredConstructors();
-        if (ctors.length == 0) throw new NoSuchMethodError(clazz.getName() + ".<init>");
-        for (Constructor<?> c : ctors) hook(c, callback);
+    private static Executable member(String key) throws ReflectiveOperationException {
+        String descriptor = targets.getProperty(key);
+        int owner = descriptor.indexOf(';');
+        int args = descriptor.indexOf('(');
+        Class<?> type = findClass(descriptor.substring(1, owner).replace('/', '.'), loader);
+        MethodType signature = MethodType.fromMethodDescriptorString(descriptor.substring(args), loader);
+        String name = descriptor.substring(owner + 3, args);
+        if (name.equals("<init>")) return type.getDeclaredConstructor(signature.parameterArray());
+        Method method = type.getDeclaredMethod(name, signature.parameterArray());
+        method.setAccessible(true);
+        return method;
     }
 
-    static void findAndHookMethod(String className, ClassLoader cl, String method, Object... typesAndCallback) throws Exception {
-        findAndHookMethod(findClass(className, cl), method, cl, typesAndCallback);
+    static Method method(String key) throws ReflectiveOperationException {
+        return (Method) member(key);
     }
 
-    static void findAndHookMethod(Class<?> clazz, String method, Object... typesAndCallback) throws Exception {
-        findAndHookMethod(clazz, method, clazz.getClassLoader(), typesAndCallback);
-    }
-
-    private static void findAndHookMethod(Class<?> clazz, String method, ClassLoader cl, Object... typesAndCallback) throws Exception {
-        Callback callback = (Callback) typesAndCallback[typesAndCallback.length - 1];
-        Class<?>[] types = new Class<?>[typesAndCallback.length - 1];
-        for (int i = 0; i < types.length; i++) {
-            Object t = typesAndCallback[i];
-            types[i] = t instanceof Class ? (Class<?>) t : findClass((String) t, cl);
-        }
-        hook(clazz.getDeclaredMethod(method, types), callback);
+    static Constructor<?> constructor(String key) throws ReflectiveOperationException {
+        return (Constructor<?>) member(key);
     }
 
     static Field findField(Class<?> clazz, String name) throws NoSuchFieldException {
@@ -127,45 +125,5 @@ final class Hooks {
         } catch (ReflectiveOperationException e) {
             throw new NoSuchFieldError(clazz.getName() + "." + name);
         }
-    }
-
-    static Object callMethod(Object obj, String name, Object... args) {
-        for (Class<?> c = obj.getClass(); c != null; c = c.getSuperclass()) {
-            for (Method m : c.getDeclaredMethods()) {
-                if (!m.getName().equals(name) || !typesMatch(m.getParameterTypes(), args)) continue;
-                try {
-                    m.setAccessible(true);
-                    return m.invoke(obj, args);
-                } catch (ReflectiveOperationException e) {
-                    throw new IllegalStateException(e);
-                }
-            }
-        }
-        throw new NoSuchMethodError(obj.getClass().getName() + "." + name);
-    }
-
-    private static boolean typesMatch(Class<?>[] types, Object[] args) {
-        if (types.length != args.length) return false;
-        for (int i = 0; i < types.length; i++) {
-            if (args[i] == null) {
-                if (types[i].isPrimitive()) return false;
-            } else if (!wrap(types[i]).isInstance(args[i])) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private static Class<?> wrap(Class<?> t) {
-        if (!t.isPrimitive()) return t;
-        if (t == boolean.class) return Boolean.class;
-        if (t == byte.class) return Byte.class;
-        if (t == char.class) return Character.class;
-        if (t == short.class) return Short.class;
-        if (t == int.class) return Integer.class;
-        if (t == long.class) return Long.class;
-        if (t == float.class) return Float.class;
-        if (t == double.class) return Double.class;
-        return Void.class;
     }
 }

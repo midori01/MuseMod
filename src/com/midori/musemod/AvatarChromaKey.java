@@ -14,8 +14,6 @@ import java.lang.reflect.Proxy;
 import java.lang.ref.WeakReference;
 
 final class AvatarChromaKey {
-    private static final String RESTING_SURFACE_KT = "com.facebook.aura.status.view.AvatarRestingSurfaceKt";
-    private static final String CALL_MEDIA_KT = "X.3N0";
     // The chat backdrop is solid black in dark mode and white in light mode. The
     // shader only reads the current pixel: keys that sampled elsewhere in the
     // layer made the whole avatar disappear.
@@ -41,33 +39,53 @@ final class AvatarChromaKey {
     static void install(ClassLoader cl) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
         try {
-            Class<?> modifier = Hooks.findClass("X.2Uh", cl);
-            Class<?> function = Hooks.findClass("kotlin.jvm.functions.Function1", cl);
-            Method graphicsLayer = Hooks.findClass("X.2W1", cl).getMethod("A00", modifier, function);
-            Object layer = layer(cl, function, false);
-            Object callLayer = layer(cl, function, true);
-            // Keep resting video on the TextureView where the shader can reach it.
-            if (MainHook.pref(SettingsActivity.KEY_AVATAR_CHROMA_KEY, false)) {
-                Hooks.findField(Hooks.findClass(RESTING_SURFACE_KT, cl), "A00").setBoolean(null, false);
-            }
-            Hooks.findAndHookMethod(Activity.class, "onResume", new Hooks.Callback() {
+            Hooks.hook(Activity.class.getDeclaredMethod("onResume"), new Hooks.Callback() {
                 @Override
                 protected void after(Hooks.Param param) {
                     activity = new WeakReference<>((Activity) param.thisObject);
                 }
             });
-            Class<?> media = Hooks.findClass(CALL_MEDIA_KT, cl);
-            Hooks.hookAllMethods(media, "A02", new Hooks.Callback() {
+        } catch (Throwable t) {
+            Hooks.log(MainHook.TAG + ": avatar activity unavailable: " + t);
+        }
+        try {
+            Hooks.require("graphics", "pill", "rest");
+            Method graphicsLayer = Hooks.method("graphicsLayer");
+            Object layer = layer(cl, false);
+            Method idle = Hooks.method("idle");
+            if (MainHook.pref(SettingsActivity.KEY_AVATAR_CHROMA_KEY, false)) {
+                Hooks.findField(Hooks.findClass(Targets.REST, cl), Hooks.targets.getProperty("handoff")).setBoolean(null, false);
+            }
+            Hooks.hook(idle, new Hooks.Callback() {
+                @Override
+                protected void before(Hooks.Param param) throws Throwable {
+                    if (MainHook.pref(SettingsActivity.KEY_AVATAR_CHROMA_KEY, false)) {
+                        param.args[0] = graphicsLayer.invoke(null, param.args[0], layer);
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            Hooks.log(MainHook.TAG + ": chat avatar unavailable: " + t);
+        }
+        try {
+            Hooks.require("graphics", "call");
+            Method graphicsLayer = Hooks.method("graphicsLayer");
+            Object callLayer = layer(cl, true);
+            Method media = Hooks.method("media");
+            Method callModifier = Hooks.method("callLayer");
+            int mask = Integer.parseInt(Hooks.targets.getProperty("mask"));
+            int backdrop = Integer.parseInt(Hooks.targets.getProperty("backdrop"));
+            Hooks.hook(media, new Hooks.Callback() {
                 @Override
                 protected void before(Hooks.Param param) {
                     if (keyCall()) {
                         // Clear the default mask bit for backdropColor.
-                        param.args[47] = (int) param.args[47] & ~1;
-                        param.args[51] = 0L;
+                        param.args[mask] = (int) param.args[mask] & ~1;
+                        param.args[backdrop] = 0L;
                     }
                 }
             });
-            Hooks.hookAllMethods(media, "A00", new Hooks.Callback() {
+            Hooks.hook(callModifier, new Hooks.Callback() {
                 @Override
                 protected void before(Hooks.Param param) throws Throwable {
                     if (keyCall()) {
@@ -75,32 +93,38 @@ final class AvatarChromaKey {
                     }
                 }
             });
+        } catch (Throwable t) {
+            Hooks.log(MainHook.TAG + ": call avatar unavailable: " + t);
+        }
+        try {
+            Hooks.require("pill", "takeover");
             // The pill gives the idle avatar and the call overlay separate modifiers.
-            Class<?> pill = Hooks.findClass("X.2nM", cl);
+            Method idle = Hooks.method("idle");
+            Class<?> pill = idle.getDeclaringClass();
             Field takeover = Hooks.findField(pill, "$takeover");
             Field active = Hooks.findField(pill, "$isTakeoverAvatar");
             Field visible = Hooks.findField(pill, "$isHostVisible");
-            Field state = Hooks.findField(Hooks.findClass("X.2i3", cl), "A01");
-            Field mediaVisible = Hooks.findField(Hooks.findClass("X.2hv", cl), "A08");
-            Method alpha = Hooks.findClass("X.15S", cl).getMethod("A00", modifier, float.class);
-            Hooks.hookAllMethods(pill, "invoke", new Hooks.Callback() {
+            Field state = Hooks.findField(Hooks.findClass(Hooks.targets.getProperty("takeover"), cl), Hooks.targets.getProperty("state"));
+            Field mediaVisible = Hooks.findField(Hooks.findClass(Hooks.targets.getProperty("stateClass"), cl),
+                Hooks.targets.getProperty("visible"));
+            Method getValue = mediaVisible.getType().getMethod("getValue");
+            Method alpha = Hooks.method("alpha");
+            Hooks.hook(idle, new Hooks.Callback() {
                 @Override
                 protected void before(Hooks.Param param) throws Throwable {
                     Object host = param.thisObject;
                     if (!MainHook.pref(SettingsActivity.KEY_AVATAR_CHROMA_KEY, false)) return;
-                    param.args[0] = graphicsLayer.invoke(null, param.args[0], layer);
                     if (!active.getBoolean(host) || !visible.getBoolean(host)) return;
                     Activity a = activity.get();
                     if (a == null || a.isInPictureInPictureMode()
                         || a.getWindow().getDecorView().getWindowVisibility() != View.VISIBLE) return;
-                    if ((boolean) Hooks.callMethod(mediaVisible.get(state.get(takeover.get(host))), "getValue")) {
+                    if ((boolean) getValue.invoke(mediaVisible.get(state.get(takeover.get(host))))) {
                         param.args[0] = alpha.invoke(null, param.args[0], 0f);
                     }
                 }
             });
-            Hooks.log(MainHook.TAG + ": avatar chroma key hooks installed");
         } catch (Throwable t) {
-            Hooks.log(MainHook.TAG + ": avatar chroma key unavailable: " + t);
+            Hooks.log(MainHook.TAG + ": takeover hide unavailable: " + t);
         }
     }
 
@@ -110,11 +134,11 @@ final class AvatarChromaKey {
         return MainHook.pref(SettingsActivity.KEY_AVATAR_CHROMA_KEY, false) && (a == null || !a.isInPictureInPictureMode());
     }
 
-    private static Object layer(ClassLoader cl, Class<?> function, boolean call) throws ReflectiveOperationException {
-        Constructor<?> wrap = Hooks.findClass("X.2kT", cl).getConstructor(RenderEffect.class);
-        Method setEffect = Hooks.findClass("X.2aX", cl).getMethod("Axi", Hooks.findClass("X.2Vt", cl));
+    private static Object layer(ClassLoader cl, boolean call) throws ReflectiveOperationException {
+        Constructor<?> wrap = Hooks.constructor("wrapper");
+        Method setEffect = Hooks.method("effect");
         Object unit = Hooks.getStaticObjectField(Hooks.findClass("kotlin.Unit", cl), "INSTANCE");
-        return Proxy.newProxyInstance(cl, new Class<?>[] {function},
+        return Proxy.newProxyInstance(cl, new Class<?>[] {Hooks.findClass("kotlin.jvm.functions.Function1", cl)},
             (proxy, m, args) -> {
                 switch (m.getName()) {
                     case "invoke":

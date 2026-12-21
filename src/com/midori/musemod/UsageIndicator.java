@@ -17,21 +17,20 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class UsageIndicator {
     private static final String ACTIVITY = "com.facebook.aura.main.AuraMainActivity";
-    private static final String ROOT = "X.1C2";
-    private static final String NAVIGATOR = "X.1Cg";
-    private static final String REPOSITORY = "com.facebook.aura.subscription.repo.AuraSubscriptionRepository";
-    private static final String USAGE_SHEET = "com.facebook.aura.navigation.key.AuraSubscriptionSheetKey";
     private static final String SUBSCRIPTION_PAGE = "com.facebook.aura.navigation.key.AuraSubscriptionPage";
-    private static final String ENTRY_POINT = "com.facebook.aura.navigation.key.SubscriptionPaywallEntryPoint";
     private static final Pattern RECT = Pattern.compile("fromLTRB\\((-?[\\d.]+), (-?[\\d.]+), (-?[\\d.]+), (-?[\\d.]+)\\)");
     private static final long REFRESH_INTERVAL_MS = 60_000;
 
     private static ClassLoader loader;
+    private static Method current, navigate, instance, refresh, subscription, getValue;
+    private static Field weekField, extraField;
     private static Object avatarBounds;
     private static float[] avatar;
     private static WeakReference<Object> navigator = new WeakReference<>(null);
@@ -47,28 +46,40 @@ final class UsageIndicator {
     static void install(ClassLoader classLoader) {
         loader = classLoader;
         try {
-            Hooks.hookAllConstructors(Hooks.findClass(ROOT, classLoader), new Hooks.Callback() {
+            Hooks.require("usage");
+            current = Hooks.method("current");
+            navigate = Hooks.method("navigate");
+            instance = Hooks.method("instance");
+            refresh = Hooks.method("refresh");
+            subscription = Hooks.method("details");
+            weekField = Hooks.findField(subscription.getReturnType(), Hooks.targets.getProperty("week"));
+            extraField = Hooks.findField(subscription.getReturnType(), Hooks.targets.getProperty("extra"));
+            int sessionIndex = Integer.parseInt(Hooks.targets.getProperty("sessionIndex"));
+            int metricsIndex = Integer.parseInt(Hooks.targets.getProperty("statusPillMetricsIndex"));
+            Field bounds = Hooks.findField(Hooks.findClass(Hooks.targets.getProperty("statusPillMetrics"), loader),
+                Hooks.targets.getProperty("bounds"));
+            getValue = bounds.getType().getMethod("getValue");
+            Hooks.hook(Hooks.constructor("root"), new Hooks.Callback() {
                 @Override
                 protected void after(Hooks.Param param) throws Throwable {
-                    session = param.args[0];
-                    Object metrics = param.args[6];
-                    avatarBounds = Hooks.findField(metrics.getClass(), "A02").get(metrics);
+                    session = param.args[sessionIndex];
+                    avatarBounds = bounds.get(param.args[metricsIndex]);
                 }
             });
-            Hooks.hookAllConstructors(Hooks.findClass(NAVIGATOR, classLoader), new Hooks.Callback() {
+            Hooks.hook(Hooks.constructor("nav"), new Hooks.Callback() {
                 @Override
                 protected void after(Hooks.Param param) {
                     navigator = new WeakReference<>(param.thisObject);
                 }
             });
-            Hooks.hookAllMethods(Hooks.findClass(REPOSITORY, classLoader), "A09", new Hooks.Callback() {
+            Hooks.hook(Hooks.method("apply"), new Hooks.Callback() {
                 @Override
                 protected void after(Hooks.Param param) {
                     TextView view = label;
                     if (view != null) view.post(UsageIndicator::update);
                 }
             });
-            Hooks.findAndHookMethod(Activity.class, "onResume", new Hooks.Callback() {
+            Hooks.hook(Activity.class.getDeclaredMethod("onResume"), new Hooks.Callback() {
                 @Override
                 protected void after(Hooks.Param param) {
                     Activity activity = (Activity) param.thisObject;
@@ -108,12 +119,12 @@ final class UsageIndicator {
         if (view == null) return;
         try {
             Object details = visible() && !((Activity) view.getContext()).isInPictureInPictureMode() ? details() : null;
-            Integer week = details != null ? (Integer) Hooks.findField(details.getClass(), "A07").get(details) : null;
+            Integer week = details != null ? (Integer) weekField.get(details) : null;
             if (week == null) {
                 hide(view);
                 return;
             }
-            Integer extra = (Integer) Hooks.findField(details.getClass(), "A08").get(details);
+            Integer extra = (Integer) extraField.get(details);
             boolean dark = (view.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
             CharSequence text = format(week, extra, dark);
             if (!text.toString().equals(String.valueOf(shownText)) || !Boolean.valueOf(dark).equals(shownDark)) {
@@ -140,13 +151,13 @@ final class UsageIndicator {
         }
     }
 
-    private static boolean visible() {
+    private static boolean visible() throws ReflectiveOperationException {
         if (avatarBounds == null || !MainHook.pref(SettingsActivity.KEY_USAGE_INDICATOR, false)) return false;
         Object nav = navigator.get();
         if (nav == null) return false;
-        avatar = parseRect(Hooks.callMethod(avatarBounds, "getValue"));
+        avatar = parseRect(getValue.invoke(avatarBounds));
         if (avatar == null) return false;
-        Object key = Hooks.callMethod(nav, "ACy", true);
+        Object key = current.invoke(nav, true);
         String name = key == null ? "" : key.getClass().getName();
         return name.endsWith(".ConversationTabScreenKey") || name.endsWith(".ConversationScreenKey");
     }
@@ -154,17 +165,16 @@ final class UsageIndicator {
     private static Object details() throws ReflectiveOperationException {
         if (session == null) return null;
         if (repository == null || repositorySession != session) {
-            repository = Hooks.findClass(REPOSITORY, loader).getMethod("A00", Hooks.findClass("X.54M", loader))
-                .invoke(null, session);
+            repository = instance.invoke(null, session);
             repositorySession = session;
             refreshedAt = 0;
         }
         long now = SystemClock.uptimeMillis();
         if (refreshedAt == 0 || now - refreshedAt > REFRESH_INTERVAL_MS) {
             refreshedAt = now;
-            Hooks.callMethod(repository, "A0J");
+            refresh.invoke(repository);
         }
-        return Hooks.callMethod(repository, "A0A");
+        return subscription.invoke(repository);
     }
 
     private static CharSequence format(int week, Integer extra, boolean dark) {
@@ -191,12 +201,11 @@ final class UsageIndicator {
         try {
             Object nav = navigator.get();
             if (nav == null) return;
-            Class<?> pageClass = Hooks.findClass(SUBSCRIPTION_PAGE, loader);
-            Class<?> entryClass = Hooks.findClass(ENTRY_POINT, loader);
+            Class<?> entryClass = Hooks.findClass(Targets.ENTRY, loader);
             Object page = Hooks.getStaticObjectField(Hooks.findClass(SUBSCRIPTION_PAGE + "$Usage", loader), "INSTANCE");
-            Object key = Hooks.findClass(USAGE_SHEET, loader).getConstructor(pageClass, entryClass, String.class)
-                .newInstance(page, Hooks.getStaticObjectField(entryClass, "A05"), null);
-            Hooks.callMethod(nav, "Aev", false, key);
+            Object key = Hooks.constructor("sheet")
+                .newInstance(page, Hooks.getStaticObjectField(entryClass, Hooks.targets.getProperty("chatEntry")), null);
+            navigate.invoke(nav, false, key);
         } catch (Throwable t) {
             Hooks.log(MainHook.TAG + ": failed to open usage: " + t);
         }
