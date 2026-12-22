@@ -16,9 +16,10 @@ draws the ask bar widget's avatar without the button colored circle behind it.
 avatar: a pie with the weekly usage and a star with the extra tokens used, such
 as `34% · ✦ 1%`. **Show remaining** switches to a battery and what is left.
 **Extra tokens as count** shows the extra tokens as a number, such as `29.75B`.
-If Muse provides no readable count, the label shows the percentage. Colors turn amber at 90% used
-and red at 100%. **Reset countdown** shows the time until the weekly reset
-when available. Tap the label to open Muse's usage sheet or long-press to
+If Muse provides no readable count, the label shows the percentage. Colors turn
+amber at 90% used and red at 100%. **Reset countdown** shows the time until the
+weekly reset when available. **Size** and **Vertical position** adjust the
+label; tap a value to go back to the default. Tap the label to open Muse's usage sheet or long-press to
 switch between used and remaining until you change **Show remaining**.
 
 **Hide upsell** (off by default). Hides the gift and Upgrade buttons and the

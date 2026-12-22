@@ -67,6 +67,7 @@ final class UsageIndicator {
     private static Integer shownWeek, shownExtra;
     private static String shownLabel;
     private static long shownBalance, shownTotal;
+    private static int shownSize;
     private static boolean shownRemaining;
     private static Boolean shownDark;
     private static boolean failed;
@@ -161,11 +162,8 @@ final class UsageIndicator {
         ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
         if (label != null && label.getParent() == decor) return;
         TextView view = new TextView(activity);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         view.setLetterSpacing(0.02f);
         view.setIncludeFontPadding(false);
-        int h = dp(view, 10), v = dp(view, 3);
-        view.setPadding(h, v, h, v);
         view.setVisibility(View.GONE);
         local = activity.getSharedPreferences("musemod-usage", Context.MODE_PRIVATE);
         view.setOnClickListener(ignored -> openUsage());
@@ -217,10 +215,11 @@ final class UsageIndicator {
             long balance = value != null && balanceField != null ? balanceField.getLong(details) : 0;
             long total = topupTotal;
             boolean dark = (view.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-            if (!Objects.equals(week, shownWeek) || !Objects.equals(extra, shownExtra) || remaining != shownRemaining
+            int size = MainHook.pref(SettingsActivity.KEY_USAGE_SIZE, 100);
+            if (size != shownSize || !Objects.equals(week, shownWeek) || !Objects.equals(extra, shownExtra) || remaining != shownRemaining
                 || balance != shownBalance || total != shownTotal || !Objects.equals(value, shownLabel)
                 || !Objects.equals(reset, shownReset) || !Boolean.valueOf(dark).equals(shownDark)) {
-                style(view, dark);
+                style(view, dark, size / 100f);
                 render(view, week, extra, remaining, tokens(value, balance, total, remaining), dark);
                 shownWeek = week;
                 shownExtra = extra;
@@ -230,6 +229,7 @@ final class UsageIndicator {
                 shownTotal = total;
                 shownReset = reset;
                 shownDark = dark;
+                shownSize = size;
             }
             if (!position(view)) {
                 hide(view);
@@ -500,9 +500,12 @@ final class UsageIndicator {
         if (strong) text.setSpan(new TypefaceSpan(Typeface.create("sans-serif-medium", Typeface.NORMAL)), start, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
-    private static void style(TextView view, boolean dark) {
+    private static void style(TextView view, boolean dark, float scale) {
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11 * scale);
+        int h = Math.round(dp(view, 10) * scale), v = Math.round(dp(view, 3) * scale);
+        view.setPadding(h, v, h, v);
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(view, 12));
+        bg.setCornerRadius(dp(view, 12) * scale);
         bg.setColor(dark ? 0xF0141414 : 0xF0F2F2F2);
         view.setBackground(bg);
     }
@@ -518,6 +521,7 @@ final class UsageIndicator {
         float y = Math.max(minTop, avatar[1] - height - dp(view, 4));
         RectF camera = camera(insets);
         if (x < camera.right && x + width > camera.left) y = Math.max(y, camera.bottom + dp(view, 2));
+        y = Math.max(0, y + dp(view, MainHook.pref(SettingsActivity.KEY_USAGE_OFFSET, 0)));
         if (view.getTranslationX() != x) view.setTranslationX(x);
         if (view.getTranslationY() != y) view.setTranslationY(y);
         return true;

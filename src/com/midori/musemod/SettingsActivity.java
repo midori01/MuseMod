@@ -28,6 +28,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -37,6 +38,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -53,6 +55,8 @@ public class SettingsActivity extends Activity {
     static final String KEY_USAGE_INDICATOR = "usage_indicator";
     static final String KEY_USAGE_REMAINING = "usage_remaining";
     static final String KEY_REMAINING_SET = "usage_remaining_set";
+    static final String KEY_USAGE_SIZE = "usage_size";
+    static final String KEY_USAGE_OFFSET = "usage_offset";
     static final String KEY_USAGE_RESET = "usage_reset";
     static final String KEY_UPDATE_IN_MUSE = "update_in_muse";
     static final String KEY_USAGE_TOKENS = "usage_tokens";
@@ -112,7 +116,12 @@ public class SettingsActivity extends Activity {
         options.addView(toggleTile(KEY_USAGE_TOKENS, false, 0,
             R.string.usage_tokens_title, R.string.usage_tokens_summary, true, false, false, null));
         options.addView(toggleTile(KEY_USAGE_RESET, false, 0,
-            R.string.usage_reset_title, R.string.usage_reset_summary, true, false, true, null));
+            R.string.usage_reset_title, R.string.usage_reset_summary, true, false, false, null));
+        options.addView(sliderTile(KEY_USAGE_SIZE, 100, 80, 130, 5, R.string.usage_size_title, false,
+            value -> value + "%"));
+        options.addView(sliderTile(KEY_USAGE_OFFSET, 0, -30, 30, 1, R.string.usage_offset_title, true,
+            value -> value == 0 ? getString(R.string.usage_offset_default)
+                : getString(value < 0 ? R.string.usage_offset_up : R.string.usage_offset_down, Math.abs(value))));
         LinearLayout usageGroup = new LinearLayout(this);
         usageGroup.setOrientation(LinearLayout.VERTICAL);
         usageGroup.addView(toggleTile(KEY_USAGE_INDICATOR, false, R.drawable.ic_data_usage,
@@ -200,6 +209,63 @@ public class SettingsActivity extends Activity {
         });
         row.addView(toggle);
         return row;
+    }
+
+    // Tapping the value goes back to the default.
+    private LinearLayout sliderTile(String key, int def, int min, int max, int step, int title, boolean last,
+                                    IntFunction<String> format) {
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setPadding(dp(76), dp(6), dp(20), dp(10));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(2);
+        tile.setLayoutParams(lp);
+        setTileBackground(tile, false, last);
+
+        LinearLayout labels = new LinearLayout(this);
+        labels.setGravity(Gravity.CENTER_VERTICAL);
+        labels.addView(text(getString(title), 15, android.R.attr.textColorPrimary),
+            new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        TextView value = text(format.apply(def), 13, android.R.attr.textColorSecondary);
+        value.setPadding(dp(24), dp(10), 0, dp(10));
+        labels.addView(value);
+        tile.addView(labels);
+
+        SeekBar bar = new SeekBar(this);
+        bar.setMax((max - min) / step);
+        bar.setProgress((def - min) / step);
+        bar.setPadding(dp(8), dp(4), dp(8), dp(10));
+        bar.setContentDescription(getString(title));
+        bar.setEnabled(false);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        barLp.leftMargin = -dp(8);
+        tile.addView(bar, barLp);
+        binders.add(() -> {
+            int current = prefs.getInt(key, def);
+            bar.setProgress((current - min) / step);
+            value.setText(format.apply(current));
+            bar.setEnabled(true);
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                    int now = min + progress * step;
+                    value.setText(format.apply(now));
+                    prefs.edit().putInt(key, now).apply();
+                }
+
+                @Override
+                public void onStartTrackingTouch(SeekBar seekBar) {
+                }
+
+                @Override
+                public void onStopTrackingTouch(SeekBar seekBar) {
+                }
+            });
+            value.setOnClickListener(v -> bar.setProgress((def - min) / step));
+        });
+        return tile;
     }
 
     private LinearLayout header() {

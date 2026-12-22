@@ -29,6 +29,11 @@
     <string name="usage_tokens_summary">Show extra tokens as a number, like 29.75B, instead of a percentage.</string>
     <string name="usage_reset_title">Reset countdown</string>
     <string name="usage_reset_summary">Show the time until the weekly limit resets.</string>
+    <string name="usage_size_title">Size</string>
+    <string name="usage_offset_title">Vertical position</string>
+    <string name="usage_offset_default">Default</string>
+    <string name="usage_offset_up">%1$d dp higher</string>
+    <string name="usage_offset_down">%1$d dp lower</string>
     <string name="update_in_muse_title">Update notifications</string>
     <string name="update_in_muse_summary">Check for MuseMod updates when Muse opens, at most twice a day, and notify once per release.</string>
     <string name="avatar_chroma_key_title">Transparent avatar video</string>

@@ -35,6 +35,14 @@ public class MainHook extends XposedModule {
         }
     }
 
+    static int pref(String key, int def) {
+        try {
+            return prefs.getInt(key, def);
+        } catch (Throwable t) {
+            return def;
+        }
+    }
+
     static long prefTime(String key) {
         return prefs == null ? 0 : prefs.getLong(key, 0);
     }
