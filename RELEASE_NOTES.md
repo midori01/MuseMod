@@ -1,7 +1,5 @@
-Changes since 6.0.0.
+Changes since 6.1.0.
 
-- **Hook status**: the top of the settings counts the working hooks and shows your Muse version. Tap it to see which feature a Muse update broke and why.
-- The usage indicator stays visible when you hide the avatar in Muse's settings.
-- **Hide agent name** and **Hide activity text** apply as soon as you return to Muse.
+- With the avatar hidden on wide screens, such as an unfolded phone, the usage indicator is centered over the chat instead of the whole window.
 
 After updating, restart Muse once.
