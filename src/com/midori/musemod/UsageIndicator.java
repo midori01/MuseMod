@@ -516,7 +516,7 @@ final class UsageIndicator {
         view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
         int width = view.getMeasuredWidth(), height = view.getMeasuredHeight();
         WindowInsets insets = view.getRootView().getRootWindowInsets();
-        int minTop = insets == null ? 0 : insets.getInsets(WindowInsets.Type.statusBars()).top - dp(view, 8);
+        int minTop = insets == null ? 0 : insets.getSystemWindowInsetTop() - dp(view, 8);
         float x = (avatar[0] + avatar[2]) / 2f - width / 2f;
         float y = Math.max(minTop, avatar[1] - height - dp(view, 4));
         RectF camera = camera(insets);

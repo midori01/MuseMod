@@ -111,4 +111,5 @@ jobs:
           gh release create "$RELEASE_TAG" \
             "dist/MuseMod-$VERSION.apk" \
             "dist/MuseMod-$VERSION.apk.sha256" \
-            --verify-tag --title "MuseMod $VERSION" --generate-notes
+            --verify-tag --title "MuseMod $VERSION" \
+            --notes-file RELEASE_NOTES.md --generate-notes

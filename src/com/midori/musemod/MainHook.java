@@ -1,10 +1,12 @@
 package com.midori.musemod;
 
 import android.app.Activity;
+import android.app.PictureInPictureParams;
 import android.content.pm.ApplicationInfo;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.media.AudioAttributes;
+import android.os.Build;
 
 import java.io.File;
 import java.io.IOException;
@@ -37,6 +39,7 @@ public class MainHook extends XposedModule {
 
     static int pref(String key, int def) {
         try {
+            if (prefs == null) prefs = instance.getRemotePreferences(SettingsActivity.PREFS);
             return prefs.getInt(key, def);
         } catch (Throwable t) {
             return def;
@@ -59,6 +62,7 @@ public class MainHook extends XposedModule {
             Hooks.log(TAG + ": target lookup failed: " + t);
         }
         hookCallAudio();
+        hookCallWindow();
         try {
             String apk = getModuleApplicationInfo().sourceDir;
             Hooks.hook(Activity.class.getDeclaredMethod("onResume"), new Hooks.Callback() {
@@ -76,7 +80,27 @@ public class MainHook extends XposedModule {
         UsageIndicator.install(classLoader);
         Upsell.install(classLoader);
         hookCallButton(classLoader);
+        ChatText.install(this, classLoader);
+        hookTabs(classLoader);
+        PillText.install(classLoader);
+        DrawerEntry.install(classLoader, getModuleApplicationInfo());
         AvatarChromaKey.install(classLoader);
+    }
+
+    private static void hookTabs(ClassLoader loader) {
+        try {
+            Hooks.require("tabs");
+            Constructor<?> layout = Hooks.constructor("tabLayout");
+            int index = Integer.parseInt(Hooks.targets.getProperty("hideTabsIndex"));
+            ComposePref hidden = new ComposePref(loader, false, () -> pref(SettingsActivity.KEY_HIDE_TABS, false));
+            Hooks.hook(layout, new Hooks.Callback() {
+                protected void before(Hooks.Param param) throws ReflectiveOperationException {
+                    if ((boolean) hidden.value()) param.args[index] = true;
+                }
+            });
+        } catch (Throwable t) {
+            Hooks.log(TAG + ": hide tabs unavailable: " + t);
+        }
     }
 
     private static Properties targets(ApplicationInfo app, ApplicationInfo module) {
@@ -84,7 +108,7 @@ public class MainHook extends XposedModule {
         String version = null;
         try {
             Field code = ApplicationInfo.class.getField("longVersionCode");
-            version = "7-" + code.getLong(app) + "-" + code.getLong(module);
+            version = "9-" + code.getLong(app) + "-" + code.getLong(module);
             try (InputStream in = Files.newInputStream(file.toPath())) {
                 Properties cached = new Properties();
                 cached.load(in);
@@ -165,6 +189,21 @@ public class MainHook extends XposedModule {
             });
         } catch (Throwable t) {
             Hooks.log(TAG + ": hide call button unavailable: " + t);
+        }
+    }
+
+    // Muse only enters picture-in-picture through auto-enter.
+    private static void hookCallWindow() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+        try {
+            Hooks.hook(PictureInPictureParams.Builder.class.getMethod("setAutoEnterEnabled", boolean.class), new Hooks.Callback() {
+                @Override
+                protected void before(Hooks.Param param) {
+                    if (pref(SettingsActivity.KEY_HIDE_CALL_WINDOW, false)) param.args[0] = false;
+                }
+            });
+        } catch (Throwable t) {
+            Hooks.log(TAG + ": call window unavailable: " + t);
         }
     }
 

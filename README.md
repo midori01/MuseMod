@@ -12,6 +12,15 @@ so its home screen widgets show a box or a circle behind the character. The
 module removes that background from the avatar bitmap with feathered edges, and
 draws the ask bar widget's avatar without the button colored circle behind it.
 
+**Hide bottom tabs** (off by default). Frees the space below the chat and
+other tabs. Use the side panel to switch tabs. The wide layout keeps its rail.
+
+**Hide call window** (off by default, Android 12+). Leaving Muse during a call
+no longer opens the floating window. The call goes on in the background.
+
+**Chat text size** (100% by default). Adjust message and composer text from
+80% to 150% of the system font scale. Return to the chat to apply the change.
+
 **Usage indicator** (off by default). Shows a small label above the chat
 avatar: a pie with the weekly usage and a star with the extra tokens used, such
 as `34% · ✦ 1%`. **Show remaining** switches to a battery and what is left.
@@ -28,6 +37,14 @@ it is.
 
 **Hide call button** (off by default). Hides the phone button and its tooltip
 in the chat header while idle. Call controls stay available during a call.
+
+**Hide agent name** and **Hide activity text** (off by default). Hide the
+name or activity by the avatar independently in chats, calls and the assistant
+overlay. Errors and approval prompts stay visible.
+
+**MuseMod shortcut**. Tap MuseMod in the side panel header to open the
+module settings. If an app hiding tool hides MuseMod from Muse, it opens the
+system's app info page instead.
 
 **Update notifications** (on by default). When Muse opens with notification
 permission, it checks GitHub for a new MuseMod release at most once every
@@ -54,7 +71,9 @@ The options live in the MuseMod app, which opens from the launcher or from
 LSPosed. Its header shows whether the module is active in LSPosed and links to
 the latest GitHub release when one is newer than the installed version. When
 Muse still runs an older module or needs a restart for a change, the header says
-so and highlights **Force stop Muse** (root required).
+so and highlights **Force stop Muse** (root required). The globe button switches
+between English, Simplified Chinese, Traditional Chinese (Taiwan and Hong Kong),
+Japanese and Korean.
 
 ## Install
 

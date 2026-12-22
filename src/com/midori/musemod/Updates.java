@@ -7,7 +7,9 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Resources;
 import android.net.Uri;
 import android.os.Build;
 
@@ -67,7 +69,8 @@ final class Updates {
                 }
                 nextCheck = now + RETRY;
                 String lastTag = state.length() > 8 ? state.readUTF() : "";
-                String installed = context.getPackageManager().getPackageArchiveInfo(apk, 0).versionName;
+                PackageInfo module = context.getPackageManager().getPackageArchiveInfo(apk, 0);
+                String installed = module.versionName;
                 JSONObject release = latest();
                 state.seek(0);
                 state.writeLong(now);
@@ -76,14 +79,16 @@ final class Updates {
                 String version = tag.replaceFirst("^v", "");
                 if (tag.equals(lastTag) || !newer(version, installed) || !MainHook.pref(SettingsActivity.KEY_UPDATE_IN_MUSE, true)) return;
 
+                module.applicationInfo.sourceDir = module.applicationInfo.publicSourceDir = apk;
+                Resources res = context.getPackageManager().getResourcesForApplication(module.applicationInfo);
                 NotificationManager manager = context.getSystemService(NotificationManager.class);
-                manager.createNotificationChannel(new NotificationChannel(CHANNEL, "MuseMod updates", NotificationManager.IMPORTANCE_DEFAULT));
+                manager.createNotificationChannel(new NotificationChannel(CHANNEL, res.getString(R.string.update_channel), NotificationManager.IMPORTANCE_DEFAULT));
                 Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(release.getString("html_url")));
                 PendingIntent tap = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE);
                 manager.notify(CHANNEL, 1, new Notification.Builder(context, CHANNEL)
                     .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                    .setContentTitle("MuseMod " + version + " is available")
-                    .setContentText("Tap to open the release page.")
+                    .setContentTitle(res.getString(R.string.update_notify_title, version))
+                    .setContentText(res.getString(R.string.update_notify_text))
                     .setContentIntent(tap)
                     .setAutoCancel(true)
                     .build());

@@ -47,6 +47,11 @@ final class Targets {
             t.group("call", t::call);
             t.group("takeover", t::takeover);
             t.group("callButton", t::callButton);
+            t.group("composePref", t::composePref);
+            t.group("tabs", t::tabs);
+            t.group("chatText", t::chatText);
+            t.group("pillText", t::pillText);
+            t.group("drawerEntry", t::drawerEntry);
             t.group("gift", () -> t.header("gift", "hatch-invite-friends-button"));
             t.group("plans", () -> t.header("plans", "hatch-subscription-upsell-button"));
             t.group("usageCta", t::usageCta);
@@ -220,6 +225,110 @@ final class Targets {
     private MethodData headerProvider(String key, String tag) {
         return method(key, find(MethodMatcher.create().usingStrings(tag))
             .filter(m -> m.getParamCount() == 2 && m.getDescriptor().contains(")L")));
+    }
+
+    private void chatText() {
+        String obj = "java.lang.Object";
+        for (String key : new String[]{"chatList", "chatInput"}) {
+            boolean list = key.equals("chatList");
+            ClassMatcher scope = ClassMatcher.create()
+                .addField(FieldMatcher.create().name(list ? "$messageSlots" : "$composerHintText"))
+                .addField(FieldMatcher.create().name(list ? "$onFirstConversationContentDrawn" : "$replyPreviewText"));
+            method(key, find(MethodMatcher.create().declaredClass(scope).name("invoke").paramTypes(obj, obj)));
+        }
+
+        MethodData provider = method("chatProvider", find(MethodMatcher.create().usingNumbers(-0x8ed3d8b))
+            .filter(m -> m.getParamCount() == 4));
+        MethodData item = one("message item", find(MethodMatcher.create().name("invoke").usingStrings("hatch-message-", "ConversationReplyContentRenderers")));
+        ClassData provided = named(provider.getParamTypeNames().get(1));
+        String composer = provider.getParamTypeNames().get(0);
+        MethodData consume = method("chatConsume", item.getInvokes().stream()
+            .filter(m -> m.getClassName().equals(composer) && m.getParamCount() == 1 && m.getReturnTypeName().equals(obj)));
+        String local = consume.getParamTypeNames().get(0);
+        FieldData density = one("LocalDensity", fields(item).filter(f -> Modifier.isStatic(f.getModifiers()))
+            .filter(f -> f.getDescriptor().endsWith(";") && !f.getTypeName().startsWith("java.")
+                && f.getType().getSuperClass() != null && f.getType().getSuperClass().getName().equals(local)));
+        result.setProperty("chatLocals", density.getClassName());
+        result.setProperty("chatDensity", density.getName());
+        method("chatProvides", density.getType().getMethods().stream()
+            .filter(m -> params(m, obj) && m.getReturnTypeName().equals(provided.getName())));
+
+        ClassData impl = one("DensityImpl", find(MethodMatcher.create().name("toString")
+            .usingStrings("DensityImpl(density="))).getDeclaredClass();
+        method("chatDensityCtor", impl.getMethods().stream().filter(m -> m.getName().equals("<init>") && params(m, "float", "float")));
+        ClassData dp = one("Density", impl.getInterfaces().stream());
+        ClassData sp = one("FontScaling", dp.getInterfaces().stream());
+        method("chatDp", dp.getMethods().stream().filter(m -> params(m) && m.getReturnTypeName().equals("float")));
+        method("chatSp", sp.getMethods().stream().filter(m -> params(m) && m.getReturnTypeName().equals("float")));
+    }
+
+    private void tabs() {
+        MethodData layout = one("tab layout", find(MethodMatcher.create().usingNumbers(-0x543e595c, -0x543e5781))
+            .filter(m -> m.getParamTypeNames().contains("com.facebook.aura.navigation.AuraTabRootNavKey")));
+        MethodData ctor = method("tabLayout", layout.getInvokes().stream().filter(m -> m.getName().equals("<init>")
+            && params(m, "float", "float", "float", "float", "boolean", "boolean", "boolean", "boolean")));
+        // The first flag read after construction selects the zero-height branch.
+        FieldData hidden = fields(layout).filter(f -> f.getClassName().equals(ctor.getClassName())
+            && f.getTypeName().equals("boolean")).findFirst().get();
+        int index = fields(ctor).filter(f -> f.getClassName().equals(ctor.getClassName()))
+            .collect(Collectors.toList()).indexOf(hidden);
+        if (index < 4) throw new IllegalStateException("tab visibility");
+        result.setProperty("hideTabsIndex", String.valueOf(index));
+    }
+
+    private void composePref() {
+        String obj = "java.lang.Object";
+        ClassData policy = one("policy", find(MethodMatcher.create().name("toString")
+            .usingStrings("StructuralEqualityPolicy"))).getDeclaredClass();
+        result.setProperty("prefPolicy", policy.getName());
+        result.setProperty("prefPolicyField", one("policy instance", policy.getFields().stream()
+            .filter(f -> f.getTypeName().equals(policy.getName()))).getName());
+        method("prefState", named("androidx.compose.runtime.ParcelableSnapshotMutableState").getMethods().stream()
+            .filter(m -> m.getName().equals("<init>") && m.getParamCount() == 2));
+        method("prefSet", named(STATE).getMethods().stream().filter(m -> params(m, obj) && m.getReturnTypeName().equals("void")));
+    }
+
+    private void pillText() {
+        MethodData host = one("pill visibility", find(MethodMatcher.create().name("invoke").usingNumbers(-0x27c3f807)));
+        MethodData ctor = method("pillText", host.getDeclaredClass().getMethods().stream()
+            .filter(m -> m.getName().equals("<init>") && m.getParamCount() == 16));
+        List<String> names = fields(ctor).map(FieldData::getName).collect(Collectors.toList());
+        if (!names.get(8).equals("$isPillHidden$delegate") || !names.get(15).equals("$headerState$delegate")
+            || !ctor.getParamTypeNames().get(8).equals(ctor.getParamTypeNames().get(15)))
+            throw new IllegalStateException("pill delegates");
+
+        MethodData rows = method("pillRows", find(MethodMatcher.create().name("invoke")
+            .usingNumbers(0x33fc532b, 0x6d083e60)));
+        MethodData title = method("pillTitle", rows.getDeclaredClass().getMethods().stream()
+            .filter(m -> m.getName().equals("<init>") && m.getParamCount() == 7
+                && m.getParamTypeNames().subList(2, 5).equals(Arrays.asList("boolean", "float", "java.lang.String"))));
+        String state = title.getParamTypeNames().get(6);
+        result.setProperty("rowState", one("pill row state", fields(rows)
+            .filter(f -> f.getClassName().equals(rows.getClassName()) && f.getTypeName().equals(state))).getName());
+        MethodData model = one("header state", named(state).getMethods().stream()
+            .filter(m -> m.getName().equals("<init>") && m.getParamCount() == 9
+                && m.getParamTypeNames().get(1).equals("java.lang.Integer")
+                && m.getParamTypeNames().get(2).equals("java.lang.String")
+                && enumHas(m.getParamTypeNames().get(0), "NEEDS_APPROVAL")));
+        List<FieldData> stored = fields(model).filter(f -> f.getClassName().equals(state)).collect(Collectors.toList());
+        result.setProperty("pillStatus", stored.get(0).getName());
+        result.setProperty("subtitleRes", stored.get(1).getName());
+        result.setProperty("subtitleText", stored.get(2).getName());
+    }
+
+    private void drawerEntry() {
+        MethodData slot = method("drawerSlot", find(MethodMatcher.create().name("invoke")
+            .usingNumbers(0x5915c0ee, 0x5918559e)));
+        MethodData action = method("drawerAction", slot.getInvokes().stream()
+            .filter(m -> m.getParamCount() == 4 && m.getParamTypeNames().get(2).equals("java.lang.String")));
+        String composer = action.getParamTypeNames().get(0);
+        String modifier = action.getParamTypeNames().get(1);
+        method("drawerPadding", slot.getInvokes().stream().filter(m -> params(m, modifier, "float")
+            && m.getReturnTypeName().equals(modifier)));
+        result.setProperty("emptyModifier", one("modifier", fields(slot)
+            .filter(f -> f.getClassName().equals(modifier))).getName());
+        method("androidView", find(MethodMatcher.create().usingNumbers(-0x6a521d79))
+            .filter(m -> params(m, composer, modifier, FUNCTION, FUNCTION, "int", "int")));
     }
 
     private void callButton() {
