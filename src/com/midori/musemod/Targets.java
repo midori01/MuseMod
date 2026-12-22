@@ -3,6 +3,7 @@ package com.midori.musemod;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Properties;
 import java.util.stream.Collectors;
@@ -75,10 +76,10 @@ final class Targets {
             t.group("size", () -> t.method("size", t.find(MethodMatcher.create().name("<init>")
                 .paramTypes(FUNCTION, "float", "float", "float", "float", "boolean"))
                 .filter(m -> m.getInvokes().stream().allMatch(i -> i.getClassName().equals("java.lang.Object")))));
-            t.group("drawer", () -> t.leaf("drawer", "hatch-side-panel-upgrade-button", 0x6f7fe55b));
+            t.group("drawer", () -> t.leaf("drawer", "hatch-side-panel-upgrade-button"));
             t.group("statusLink", t::statusLink);
             t.group("banner", t::banner);
-            t.group("fallback", () -> t.leaf("fallback", "composer_fallback:", 0x2f7b1e1d));
+            t.group("fallback", () -> t.leaf("fallback", "composer_fallback:"));
             return t.result;
         }
     }
@@ -107,6 +108,14 @@ final class Targets {
         return dex.findMethod(FindMethod.create().matcher(matcher)).stream();
     }
 
+    // Captured variables keep their names, while Compose keys change with any edit of the source file.
+    private Stream<MethodData> lambda(int params, String... captured) {
+        ClassMatcher type = ClassMatcher.create();
+        for (String name : captured) type.addFieldForName(name);
+        return find(MethodMatcher.create().name("invoke").declaredClass(type)
+            .paramTypes(Collections.nCopies(params, "java.lang.Object").toArray(new String[0])));
+    }
+
     private static Stream<FieldData> fields(MethodData m) {
         return m.getUsingFields().stream().map(UsingFieldData::getField);
     }
@@ -129,7 +138,7 @@ final class Targets {
     }
 
     private void ask() {
-        MethodData row = method("row", find(MethodMatcher.create().name("invoke").usingNumbers(0x59a8428e)));
+        MethodData row = method("row", lambda(3, "$avatar", "$maxNameWidth", "$name"));
         FieldData color = one("button color", fields(row).filter(f -> Modifier.isStatic(f.getModifiers()))
             .filter(f -> f.getDeclaredClass().getMethods().stream().filter(m -> m.getName().equals("<clinit>"))
                 .anyMatch(m -> m.getInvokes().stream().anyMatch(i -> i.getName().equals("<init>") && params(i, "long", "long")))));
@@ -261,11 +270,9 @@ final class Targets {
             method(key, find(MethodMatcher.create().declaredClass(scope).name("invoke").paramTypes(obj, obj)));
         }
 
-        MethodData provider = method("chatProvider", find(MethodMatcher.create().usingNumbers(-0x8ed3d8b))
-            .filter(m -> m.getParamCount() == 4));
         MethodData item = one("message item", find(MethodMatcher.create().name("invoke").usingStrings("hatch-message-", "ConversationReplyContentRenderers")));
-        ClassData provided = named(provider.getParamTypeNames().get(1));
-        String composer = provider.getParamTypeNames().get(0);
+        String composer = one("composer", one("composer impl", find(MethodMatcher.create().usingStrings("Start/end imbalance")))
+            .getDeclaredClass().getInterfaces().stream()).getName();
         MethodData consume = method("chatConsume", item.getInvokes().stream()
             .filter(m -> m.getClassName().equals(composer) && m.getParamCount() == 1 && m.getReturnTypeName().equals(obj)));
         String local = consume.getParamTypeNames().get(0);
@@ -274,8 +281,12 @@ final class Targets {
                 && f.getType().getSuperClass() != null && f.getType().getSuperClass().getName().equals(local)));
         result.setProperty("chatLocals", density.getClassName());
         result.setProperty("chatDensity", density.getName());
-        method("chatProvides", density.getType().getMethods().stream()
-            .filter(m -> params(m, obj) && m.getReturnTypeName().equals(provided.getName())));
+        String content = one("content", dex.getMethodData(result.getProperty("chatList")).getDeclaredClass()
+            .getInterfaces().stream()).getName();
+        MethodData provides = method("chatProvides", density.getType().getMethods().stream()
+            .filter(m -> params(m, obj) && !m.getReturnTypeName().equals("void")));
+        method("chatProvider", find(MethodMatcher.create().returnType("void")
+            .paramTypes(composer, provides.getReturnTypeName(), content, "int")));
 
         ClassData impl = one("DensityImpl", find(MethodMatcher.create().name("toString")
             .usingStrings("DensityImpl(density="))).getDeclaredClass();
@@ -287,10 +298,10 @@ final class Targets {
     }
 
     private void tabs() {
-        MethodData layout = one("tab layout", find(MethodMatcher.create().usingNumbers(-0x543e595c, -0x543e5781))
-            .filter(m -> m.getParamTypeNames().contains("com.facebook.aura.navigation.AuraTabRootNavKey")));
-        MethodData ctor = method("tabLayout", layout.getInvokes().stream().filter(m -> m.getName().equals("<init>")
-            && params(m, "float", "float", "float", "float", "boolean", "boolean", "boolean", "boolean")));
+        MethodData ctor = method("tabLayout", find(MethodMatcher.create().name("<init>")
+            .paramTypes("float", "float", "float", "float", "boolean", "boolean", "boolean", "boolean"))
+            .filter(m -> tabLayouts(m).findAny().isPresent()));
+        MethodData layout = one("tab layout", tabLayouts(ctor));
         // The first flag read after construction selects the zero-height branch.
         FieldData hidden = fields(layout).filter(f -> f.getClassName().equals(ctor.getClassName())
             && f.getTypeName().equals("boolean")).findFirst().get();
@@ -298,6 +309,11 @@ final class Targets {
             .collect(Collectors.toList()).indexOf(hidden);
         if (index < 4) throw new IllegalStateException("tab visibility");
         result.setProperty("hideTabsIndex", String.valueOf(index));
+    }
+
+    private static Stream<MethodData> tabLayouts(MethodData ctor) {
+        return ctor.getCallers().stream()
+            .filter(m -> m.getParamTypeNames().contains("com.facebook.aura.navigation.AuraTabRootNavKey"));
     }
 
     private void tabBar() {
@@ -328,9 +344,13 @@ final class Targets {
             .addField(FieldMatcher.create().name("docksBesidePages")))).stream());
         MethodData ctor = method("panel", find(MethodMatcher.create().name("<init>").paramTypes(dock.getName())));
         String panel = ctor.getClassName();
-        MethodData button = method("menuButton", find(MethodMatcher.create().usingNumbers(0x6e3fbed9)));
         // The constructor writes the set of requests to hide the button, then the states the button reads in this order.
-        List<String> written = panelFields(ctor, panel), read = panelFields(button, panel);
+        List<String> written = panelFields(ctor, panel);
+        MethodData button = method("menuButton", one("panel dock", named(panel).getFields().stream()
+            .filter(f -> f.getName().equals(written.get(2)))).getReaders().stream()
+            .filter(m -> m.getParamCount() == 4 && m.getParamTypeNames().subList(2, 4).equals(Arrays.asList("int", "int"))
+                && fields(m).anyMatch(f -> f.getName().equals("docksBesidePages"))));
+        List<String> read = panelFields(button, panel);
         if (!written.subList(1, 4).equals(Arrays.asList(read.get(1), read.get(0), read.get(2)))) throw new IllegalStateException("panel state");
         String[] keys = {"panelRequests", "panelHidden", "panelDock", "panelCollapsed"};
         for (int i = 0; i < keys.length; i++) result.setProperty(keys[i], written.get(i));
@@ -351,7 +371,8 @@ final class Targets {
     }
 
     private void rail() {
-        method("rail", find(MethodMatcher.create().usingNumbers(-0x4173518e)));
+        method("rail", find(MethodMatcher.create().usingStrings("hatch-tab-rail"))
+            .filter(m -> m.getParamCount() == 4));
         method("dockLayout", find(MethodMatcher.create().name("<init>")
             .paramTypes("boolean", "float", "float", "float", "float", "float", "float")));
     }
@@ -379,7 +400,7 @@ final class Targets {
     }
 
     private void pillText() {
-        MethodData host = one("pill visibility", find(MethodMatcher.create().name("invoke").usingNumbers(-0x27c3f807)));
+        MethodData host = one("pill visibility", lambda(2, "$isPillHidden$delegate"));
         MethodData ctor = method("pillText", host.getDeclaredClass().getMethods().stream()
             .filter(m -> m.getName().equals("<init>") && m.getParamCount() == 16));
         List<String> names = fields(ctor).map(FieldData::getName).collect(Collectors.toList());
@@ -387,8 +408,7 @@ final class Targets {
             || !ctor.getParamTypeNames().get(8).equals(ctor.getParamTypeNames().get(15)))
             throw new IllegalStateException("pill delegates");
 
-        MethodData rows = method("pillRows", find(MethodMatcher.create().name("invoke")
-            .usingNumbers(0x33fc532b, 0x6d083e60)));
+        MethodData rows = method("pillRows", lambda(4, "$hiddenPillNameRowHeight", "$pillTitle"));
         MethodData title = method("pillTitle", rows.getDeclaredClass().getMethods().stream()
             .filter(m -> m.getName().equals("<init>") && m.getParamCount() == 7
                 && m.getParamTypeNames().subList(2, 5).equals(Arrays.asList("boolean", "float", "java.lang.String"))));
@@ -407,8 +427,7 @@ final class Targets {
     }
 
     private void drawerEntry() {
-        MethodData slot = method("drawerSlot", find(MethodMatcher.create().name("invoke")
-            .usingNumbers(0x5915c0ee, 0x5918559e)));
+        MethodData slot = method("drawerSlot", lambda(2, "$showActions", "$visitId"));
         MethodData action = method("drawerAction", slot.getInvokes().stream()
             .filter(m -> m.getParamCount() == 4 && m.getParamTypeNames().get(2).equals("java.lang.String")));
         String composer = action.getParamTypeNames().get(0);
@@ -417,8 +436,10 @@ final class Targets {
             && m.getReturnTypeName().equals(modifier)));
         result.setProperty("emptyModifier", one("modifier", fields(slot)
             .filter(f -> f.getClassName().equals(modifier))).getName());
-        method("androidView", find(MethodMatcher.create().usingNumbers(-0x6a521d79))
-            .filter(m -> params(m, composer, modifier, FUNCTION, FUNCTION, "int", "int")));
+        // AndroidView passes everything on to its overload with two more callbacks.
+        method("androidView", find(MethodMatcher.create().paramTypes(composer, modifier, FUNCTION, FUNCTION, "int", "int"))
+            .filter(m -> m.getInvokes().stream()
+                .anyMatch(i -> params(i, composer, modifier, FUNCTION, FUNCTION, FUNCTION, FUNCTION, "int", "int"))));
     }
 
     private void agentFiles() {
@@ -449,8 +470,8 @@ final class Targets {
         method("filesRange", page.getInvokes().stream().filter(m -> m.getName().equals("<init>") && params(m, "float", "float")
             && implementing(m.getDeclaredClass(), brush.getParamTypeNames().get(0))));
 
-        MethodData flow = method("filesFlow", find(MethodMatcher.create().usingNumbers(-0x4dacdb7f))
-            .filter(m -> m.getParamCount() == 10 && m.getParamTypeNames().get(2).equals(composer)));
+        MethodData flow = method("filesFlow", find(MethodMatcher.create().returnType("void")
+            .paramTypes(null, null, composer, null, modifier, null, "int", "int", "int", "int")));
         ClassData arrangement = one("arrangement", fields(flow)
             .filter(f -> f.getTypeName().equals(flow.getParamTypeNames().get(0))).map(FieldData::getDeclaredClass));
         method("filesSpacing", arrangement.getMethods().stream().filter(m -> params(m, "float")));
@@ -555,7 +576,7 @@ final class Targets {
     }
 
     private void banner() {
-        MethodData host = one("banner host", find(MethodMatcher.create().usingNumbers(0x2106e74c))
+        MethodData host = one("banner host", find(MethodMatcher.create().usingStrings("dismissed_"))
             .filter(m -> m.getParamCount() == 5));
         MethodData card = method("banner", host.getInvokes().stream().filter(m -> m.getClassName().equals(host.getClassName())
             && m.getParamCount() == 7 && m.getParamTypeNames().get(1).equals(host.getParamTypeNames().get(1))));
@@ -564,12 +585,11 @@ final class Targets {
         result.setProperty("bannerType", type.getName());
     }
 
-    private void leaf(String key, String tag, int restart) {
+    private void leaf(String key, String tag) {
         MethodData host = one(tag, find(MethodMatcher.create().usingStrings(tag))
             .filter(m -> m.getParamCount() == 5));
-        method(key, find(MethodMatcher.create().usingNumbers(restart))
-            .filter(m -> m.getParamCount() == 6 && host.getInvokes().contains(m)
-                && m.getParamTypeNames().get(1).equals(host.getParamTypeNames().get(1))));
+        method(key, host.getInvokes().stream()
+            .filter(m -> m.getParamCount() == 6 && m.getParamTypeNames().get(1).equals(host.getParamTypeNames().get(1))));
     }
 
     private void graphics() {
@@ -589,13 +609,12 @@ final class Targets {
     }
 
     private void pill() {
-        method("idle", find(MethodMatcher.create().name("invoke").usingNumbers(-0x735f578e))
-            .filter(m -> params(m, "java.lang.Object", "java.lang.Object", "java.lang.Object")));
+        method("idle", lambda(3, "$isTakeoverAvatar", "$isHostVisible", "$this_Box"));
     }
 
     private void call() {
-        MethodData media = method("media", find(MethodMatcher.create().usingNumbers(0x60549291))
-            .filter(m -> m.getParamCount() > 51 && m.getParamTypeNames().get(47).equals("int")
+        MethodData media = method("media", find(MethodMatcher.create().paramCount(52, 255))
+            .filter(m -> m.getParamTypeNames().get(47).equals("int")
                 && m.getParamTypeNames().get(51).equals("long")));
         result.setProperty("mask", "47");
         result.setProperty("backdrop", "51");

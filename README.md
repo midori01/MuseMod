@@ -127,8 +127,8 @@ Version 2.0.0 renamed the package from `com.midori.musewidgettransparent` to
 MuseMod.
 
 MuseMod uses DexKit on arm64-v8a to find hooks when Muse or MuseMod
-changes version. Target resolution was checked against Muse 21.0.0.12.138
-and 21.0.0.16.138. A Muse update that changes a feature's implementation
+changes version. Target resolution was checked against Muse 21.0.0.12.138,
+21.0.0.16.138 and 21.0.0.21.138. A Muse update that changes a feature's implementation
 can still disable its hooks.
 
 ## Build

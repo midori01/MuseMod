@@ -1,6 +1,6 @@
-Changes since 7.0.0.
+Changes since 7.0.1.
 
-- Avatar as app icon: now works with the HyperOS 4 launcher. That launcher cannot be hooked, so MuseMod sets the icon through the system theme's custom icons, which needs root. Tested on a Xiaomi 17 Ultra. After changing the theme, open MuseMod again.
-- Turning the option off right after a module update now restores the original icon.
+- Works with Muse 21.0.0.21.138: hiding the agent's name and activity and the transparent avatar in the chat and during calls no longer fail.
+- Hooks no longer depend on Compose keys, which change with small Muse updates, so fewer updates should break them.
 
 After updating, restart Muse once.
