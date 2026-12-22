@@ -39,6 +39,8 @@ final class Targets {
             Targets t = new Targets(dex);
             t.group("widget", t::widget);
             t.group("ask", t::ask);
+            t.group("session", t::session);
+            t.group("nav", t::nav);
             t.group("usage", t::usage);
             t.group("reset", t::reset);
             t.group("graphics", t::graphics);
@@ -50,9 +52,23 @@ final class Targets {
             t.group("avatarSize", t::avatarSize);
             t.group("composePref", t::composePref);
             t.group("tabs", t::tabs);
+            t.group("tabBar", t::tabBar);
+            t.group("panel", t::panel);
+            t.group("rail", t::rail);
+            t.group("survey", () -> t.method("survey", t.named("com.facebook.aura.survey.HatchSurveyLauncher").getMethods().stream()
+                .filter(m -> m.getParamCount() == 4 && m.getReturnTypeName().equals("java.lang.Object")
+                    && m.getParamTypeNames().get(1).endsWith(".HatchSurveyPlacement"))));
+            t.group("rating", () -> t.method("rating", t.logging("Requesting Google Play in-app review for trigger=%s", 2)));
+            t.group("nudge", () -> t.method("nudge", t.logging("Eligibility check failed for nudge=%s", 5)));
+            t.group("offers", () -> t.method("offers", t.named("com.facebook.aura.announcements.repo.PlacedOffersJson").getMethods()
+                .stream().filter(m -> m.getName().equals("<init>") && m.getParamCount() == 4)));
+            t.group("voicePromo", () -> t.method("voicePromo", t.named("com.facebook.aura.partners.voice.infra.VoiceAnnouncementRepository")
+                .getMethods().stream().filter(m -> m.getParamCount() == 0 && m.getReturnTypeName().equals("boolean")
+                    && m.getUsingStrings().contains("voice_announcement_control_exposed"))));
             t.group("chatText", t::chatText);
             t.group("pillText", t::pillText);
             t.group("drawerEntry", t::drawerEntry);
+            t.group("agentFiles", t::agentFiles);
             t.group("gift", () -> t.header("gift", "hatch-invite-friends-button"));
             t.group("plans", () -> t.header("plans", "hatch-subscription-upsell-button"));
             t.group("usageCta", t::usageCta);
@@ -132,7 +148,7 @@ final class Targets {
                 && m.getReturnTypeName().equals("java.lang.Object")));
     }
 
-    private void usage() {
+    private void session() {
         ClassData root = one("root", dex.findClass(FindClass.create().matcher(ClassMatcher.create()
             .addField(FieldMatcher.create().name("$statusPillMetrics"))
             .addField(FieldMatcher.create().name("$session")))).stream());
@@ -144,6 +160,20 @@ final class Targets {
             if (args.indexOf(type) < 0 || args.indexOf(type) != args.lastIndexOf(type)) throw new IllegalStateException(key);
             result.setProperty(key + "Index", String.valueOf(args.indexOf(type)));
         }
+    }
+
+    private void nav() {
+        ClassData nav = method("nav", find(MethodMatcher.create().name("<init>")
+            .paramTypes("androidx.navigation3.runtime.NavBackStack"))
+            .filter(c -> c.getDeclaredClass().getMethods().stream().anyMatch(m -> m.getUsingStrings().stream()
+                .anyMatch(s -> s.contains("com.facebook.aura.navigation.AuraTabRootNavKey"))))).getDeclaredClass();
+        MethodData current = method("current", nav.getMethods().stream().filter(m -> params(m, "boolean")
+            && m.getInvokes().stream().anyMatch(i -> i.getName().equals("listIterator"))));
+        method("navigate", nav.getMethods().stream().filter(m -> params(m, "boolean", current.getReturnTypeName())
+            && m.getReturnTypeName().equals("void")));
+    }
+
+    private void usage() {
         String metrics = result.getProperty("statusPillMetrics");
         String rect = one("rectangle", find(MethodMatcher.create().name("toString").usingStrings("Rect.fromLTRB("))
             .filter(m -> m.getUsingStrings().contains("Rect.fromLTRB("))).getClassName();
@@ -156,15 +186,6 @@ final class Targets {
             && f.getTypeName().equals(STATE)).collect(Collectors.toList());
         result.setProperty("bounds", rects.get(0).getName());
         result.setProperty("pillBounds", rects.get(1).getName());
-
-        ClassData nav = method("nav", find(MethodMatcher.create().name("<init>")
-            .paramTypes("androidx.navigation3.runtime.NavBackStack"))
-            .filter(c -> c.getDeclaredClass().getMethods().stream().anyMatch(m -> m.getUsingStrings().stream()
-                .anyMatch(s -> s.contains("com.facebook.aura.navigation.AuraTabRootNavKey"))))).getDeclaredClass();
-        MethodData current = method("current", nav.getMethods().stream().filter(m -> params(m, "boolean")
-            && m.getInvokes().stream().anyMatch(i -> i.getName().equals("listIterator"))));
-        method("navigate", nav.getMethods().stream().filter(m -> params(m, "boolean", current.getReturnTypeName())
-            && m.getReturnTypeName().equals("void")));
 
         List<MethodData> repo = named(REPO).getMethods();
         method("instance", repo.stream().filter(m -> m.getReturnTypeName().equals(REPO)
@@ -279,6 +300,62 @@ final class Targets {
         result.setProperty("hideTabsIndex", String.valueOf(index));
     }
 
+    private void tabBar() {
+        MethodData bar = method("tabBar", find(MethodMatcher.create().usingStrings("hatch-fixed-nav-bar"))
+            .filter(m -> m.getParamTypeNames().contains("com.facebook.aura.navigation.AuraTabRootNavKey")));
+        MethodData provider = method("tabProvider", bar.getInvokes().stream().filter(m -> m.getParamCount() == 4
+            && m.getParamTypeNames().subList(1, 4).equals(Arrays.asList("int", "int", "boolean"))));
+        String type = provider.getReturnTypeName();
+        MethodData ctor = method("tabList", named(type).getMethods().stream()
+            .filter(m -> m.getName().equals("<init>") && m.getParamCount() == 4));
+        String list = ctor.getParamTypeNames().get(0);
+        method("tabImmutable", ctor.getInvokes().stream()
+            .filter(m -> params(m, "java.lang.Iterable") && m.getReturnTypeName().equals(list)));
+        // The constructor stores the full list, two numbers and a flag, then the visible part of the list.
+        List<FieldData> stored = fields(ctor).filter(f -> f.getClassName().equals(type)).collect(Collectors.toList());
+        List<String> types = stored.stream().map(FieldData::getTypeName).collect(Collectors.toList());
+        if (!types.equals(Arrays.asList(list, "int", "int", "boolean", list))) throw new IllegalStateException("tab list");
+        result.setProperty("tabLimit", stored.get(2).getName());
+        result.setProperty("tabVisible", stored.get(4).getName());
+    }
+
+    private Stream<MethodData> logging(String message, int params) {
+        return find(MethodMatcher.create().usingStrings(message).returnType("java.lang.Object").paramCount(params));
+    }
+
+    private void panel() {
+        ClassData dock = one("dock", dex.findClass(FindClass.create().matcher(ClassMatcher.create()
+            .addField(FieldMatcher.create().name("docksBesidePages")))).stream());
+        MethodData ctor = method("panel", find(MethodMatcher.create().name("<init>").paramTypes(dock.getName())));
+        String panel = ctor.getClassName();
+        MethodData button = method("menuButton", find(MethodMatcher.create().usingNumbers(0x6e3fbed9)));
+        // The constructor writes the set of requests to hide the button, then the states the button reads in this order.
+        List<String> written = panelFields(ctor, panel), read = panelFields(button, panel);
+        if (!written.subList(1, 4).equals(Arrays.asList(read.get(1), read.get(0), read.get(2)))) throw new IllegalStateException("panel state");
+        String[] keys = {"panelRequests", "panelHidden", "panelDock", "panelCollapsed"};
+        for (int i = 0; i < keys.length; i++) result.setProperty(keys[i], written.get(i));
+
+        MethodData handler = method("panelHandler", named("com.facebook.aura.navigation.SidePanelOpenGestureKt$hatchSidePanelOpenGesture$1")
+            .getMethods().stream().filter(m -> m.getName().equals("<init>")));
+        MethodData gesture = method("panelGesture", handler.getCallers().stream());
+        method("panelInput", gesture.getInvokes().stream().filter(m -> m.getParamCount() == 3
+            && m.getReturnTypeName().equals(gesture.getReturnTypeName())));
+        // Only the toggle calls the other method that takes the panel's content.
+        String content = gesture.getParamTypeNames().get(2);
+        method("panelToggle", named(panel).getMethods().stream().filter(m -> params(m, content)
+            && m.getInvokes().stream().anyMatch(i -> i.getClassName().equals(panel) && params(i, content))));
+    }
+
+    private static List<String> panelFields(MethodData m, String panel) {
+        return fields(m).filter(f -> f.getClassName().equals(panel)).map(FieldData::getName).distinct().collect(Collectors.toList());
+    }
+
+    private void rail() {
+        method("rail", find(MethodMatcher.create().usingNumbers(-0x4173518e)));
+        method("dockLayout", find(MethodMatcher.create().name("<init>")
+            .paramTypes("boolean", "float", "float", "float", "float", "float", "float")));
+    }
+
     private void avatarSize() {
         method("headerEffect", find(MethodMatcher.create().name("invoke").paramCount(0).declaredClass(ClassMatcher.create()
             .addField(FieldMatcher.create().name("$canProvideAvatar"))
@@ -342,6 +419,82 @@ final class Targets {
             .filter(f -> f.getClassName().equals(modifier))).getName());
         method("androidView", find(MethodMatcher.create().usingNumbers(-0x6a521d79))
             .filter(m -> params(m, composer, modifier, FUNCTION, FUNCTION, "int", "int")));
+    }
+
+    private void agentFiles() {
+        String text = "java.lang.String";
+        String function = "kotlin.jvm.functions.Function0";
+        MethodData page = method("filesPage", find(MethodMatcher.create().name("invoke").paramCount(3)
+            .declaredClass(ClassMatcher.create().addField(FieldMatcher.create().name("$onOpenFile"))
+                .addField(FieldMatcher.create().name("$memoryModifiedDate")))));
+        MethodData card = method("filesCard", page.getInvokes().stream().filter(m -> m.getParamCount() == 10
+            && m.getParamTypeNames().subList(3, 7).equals(Arrays.asList(text, text, text, function))));
+        String composer = card.getParamTypeNames().get(0);
+        String modifier = card.getParamTypeNames().get(1);
+        String painter = card.getParamTypeNames().get(2);
+        method("filesButton", page.getInvokes().stream()
+            .filter(m -> params(m, composer, modifier, painter, text, function, "int", "int")));
+        method("filesSpacer", page.getInvokes().stream()
+            .filter(m -> params(m, composer, modifier, "float") && m.getReturnTypeName().equals("void")));
+        method("filesInset", page.getInvokes().stream()
+            .filter(m -> params(m, composer) && m.getReturnTypeName().equals("float")));
+        method("filesWeight", page.getInvokes().stream()
+            .filter(m -> params(m, modifier, "float", "boolean") && m.getReturnTypeName().equals(modifier)));
+        result.setProperty("filesModifier", one("modifier", fields(page)
+            .filter(f -> f.getClassName().equals(modifier))).getName());
+
+        MethodData brush = method("filesBrush", page.getDeclaredClass().getMethods().stream()
+            .filter(m -> m.getParamCount() == 3 && m.getParamTypeNames().get(2).equals("float")
+                && m.getReturnTypeName().equals(card.getParamTypeNames().get(7))));
+        method("filesRange", page.getInvokes().stream().filter(m -> m.getName().equals("<init>") && params(m, "float", "float")
+            && implementing(m.getDeclaredClass(), brush.getParamTypeNames().get(0))));
+
+        MethodData flow = method("filesFlow", find(MethodMatcher.create().usingNumbers(-0x4dacdb7f))
+            .filter(m -> m.getParamCount() == 10 && m.getParamTypeNames().get(2).equals(composer)));
+        ClassData arrangement = one("arrangement", fields(flow)
+            .filter(f -> f.getTypeName().equals(flow.getParamTypeNames().get(0))).map(FieldData::getDeclaredClass));
+        method("filesSpacing", arrangement.getMethods().stream().filter(m -> params(m, "float")));
+
+        MethodData bitmapPainter = method("filesPainter", one("bitmap painter", find(MethodMatcher.create().name("toString")
+            .usingStrings("BitmapPainter(image="))).getDeclaredClass().getMethods().stream()
+            .filter(m -> m.getName().equals("<init>") && m.getParamCount() == 1));
+        method("filesImage", find(MethodMatcher.create().name("<init>").paramTypes("android.graphics.Bitmap"))
+            .filter(m -> implementing(m.getDeclaredClass(), bitmapPainter.getParamTypeNames().get(0))));
+
+        ClassData model = named("com.facebook.aura.status.viewmodel.IdentityViewModel");
+        method("filesLoad", model.getMethods().stream().filter(m -> !m.getName().startsWith("<")
+            && m.getParamCount() == 0 && m.getReturnTypeName().equals("void")));
+        String session = result.getProperty("session");
+        result.setProperty("filesSession", one("session", model.getFields().stream()
+            .filter(f -> f.getTypeName().equals(session))).getName());
+        MethodData dates = one("file dates", model.getMethods().stream()
+            .filter(m -> m.getUsingStrings().containsAll(Arrays.asList("SOUL.md", "MEMORY.md"))));
+        MethodData stat = method("filesStat", dates.getInvokes().stream()
+            .filter(m -> m.getClassName().equals("com.facebook.aura.gateway.HatchFileOperations") && m.getParamCount() == 3));
+        result.setProperty("filesInstance", one("file operations", stat.getDeclaredClass().getFields().stream()
+            .filter(f -> f.getTypeName().equals(stat.getClassName()))).getName());
+        FieldData info = one("file info", fields(dates).filter(f -> fields(dates)
+            .anyMatch(d -> d.getClassName().equals(f.getTypeName()) && d.getTypeName().equals(text))));
+        result.setProperty("filesResult", info.getClassName());
+        result.setProperty("filesInfo", info.getName());
+        result.setProperty("filesModified", one("modified date", fields(dates)
+            .filter(d -> d.getClassName().equals(info.getTypeName()) && d.getTypeName().equals(text))).getName());
+        ClassData context = one("coroutine context", find(MethodMatcher.create().name("toString")
+            .usingStrings("EmptyCoroutineContext"))).getDeclaredClass();
+        result.setProperty("filesContext", context.getName());
+        result.setProperty("filesContextField", one("context instance", context.getFields().stream()
+            .filter(f -> f.getTypeName().equals(context.getName()))).getName());
+
+        MethodData push = method("filesPush", find(MethodMatcher.create().paramCount(0)
+            .returnType("com.facebook.aura.navigation.AuraTabRootNavKey").modifiers(Modifier.ABSTRACT))
+            .flatMap(m -> m.getDeclaredClass().getMethods().stream())
+            .filter(m -> m.getParamCount() == 2 && m.getParamTypeNames().get(0).equals("boolean")
+                && m.getReturnTypeName().equals("void")));
+        method("filesNavigator", find(MethodMatcher.create().paramTypes(composer).returnType(push.getClassName())));
+    }
+
+    private static boolean implementing(ClassData type, String wanted) {
+        return type.getInterfaces().stream().anyMatch(i -> i.getName().equals(wanted));
     }
 
     private void callButton() {

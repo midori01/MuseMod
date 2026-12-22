@@ -12,8 +12,18 @@ so its home screen widgets show a box or a circle behind the character. The
 module removes that background from the avatar bitmap with feathered edges, and
 draws the ask bar widget's avatar without the button colored circle behind it.
 
-**Hide bottom tabs** (off by default). Frees the space below the chat and
-other tabs. Use the side panel to switch tabs. The wide layout keeps its rail.
+**Bottom tabs** (all shown by default). Hide single tabs or the whole tab bar.
+On wide screens this also applies to the rail beside the chat. The side panel
+still lists every tab.
+
+**Hide side panel button** (off by default). Hides the button on the main chat
+page only. Swipe right on the message box to open the side panel. On wide
+screens, where the panel sits beside the chat, swipe left to close it.
+
+**Agent files** (off by default). Adds cards for `IDENTITY.md`, `USER.md`,
+`AGENTS.md`, `TOOLS.md`, `HEARTBEAT.md` and `PROACTIVE_PREFERENCES.md` to the
+agent's identity page, next to Muse's own soul and memory cards, and a button
+that opens the system files. Files that do not exist get no card.
 
 **Hide call window** (off by default, Android 12+). Leaving Muse during a call
 no longer opens the floating window. The call goes on in the background.
@@ -36,6 +46,21 @@ the middle of the header when the name is hidden too.
 **Hide upsell** (off by default). Hides the gift and Upgrade buttons and the
 upgrade banners in chats and the side panel. The subscription page stays as
 it is.
+
+**Hide prompts** (off by default). Blocks surveys, rating requests, tip cards
+and announcements that Muse shows on its own. Voice setup, confirmations, app
+updates and cards the agent was asked for still appear.
+
+**Avatar as app icon** (off by default). Shows the agent's custom avatar as
+Muse's icon on the home screen and in the app drawer. The launcher draws the
+icon, so MuseMod has to run there too. It asks LSPosed for the default launcher
+if that is not in its scope yet and restarts it with root. Without root, restart
+the launcher yourself. Open MuseMod after changing the avatar, while Muse is
+running, to update the icon. It uses the light or dark version of the avatar,
+depending on the theme Muse is using at that time. After switching launchers,
+turn the option off and on again. The recommended scope lists the launchers of
+common brands, ROMs and launcher apps. Only Pixel Launcher was tested; launchers
+that take icons from their own theme may keep the original one.
 
 **Hide call button** (off by default). Hides the phone button and its tooltip
 in the chat header while idle. Call controls stay available during a call.
@@ -85,7 +110,8 @@ Muse update. Open Muse once after updating it or MuseMod to refresh the count.
 
 1. Download the signed APK from [Releases](https://github.com/midori01/MuseMod/releases).
 2. Install it and enable **MuseMod** in LSPosed with Muse in its scope
-   (preselected).
+   (preselected). The launchers in the list are only needed for **Avatar as app
+   icon**.
 3. Open MuseMod, choose the options and tap **Force stop Muse**. Widgets pick
    up changes on their next refresh.
 

@@ -11,6 +11,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -37,9 +38,22 @@ final class HookStatus {
         BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context receiverContext, Intent intent) {
+                if (intent.getBooleanExtra(AppIcon.AVATAR, false)) {
+                    PendingResult pending = goAsync();
+                    new Thread(() -> {
+                        try {
+                            pending.getResultExtras(true).putByteArray(AppIcon.AVATAR, AppIcon.read(context));
+                        } catch (Throwable t) {
+                            Hooks.log("avatar unavailable: " + t);
+                        }
+                        pending.finish();
+                    }).start();
+                    return;
+                }
                 try {
                     setResultData(new JSONObject().put("module", module)
-                        .put("muse", muse(context).getLongVersionCode()).put("hooks", Hooks.report()).toString());
+                        .put("muse", muse(context).getLongVersionCode()).put("hooks", Hooks.report())
+                        .put("tabs", Navigation.tabs == null ? null : new JSONArray(Navigation.tabs)).toString());
                 } catch (JSONException | PackageManager.NameNotFoundException e) {
                     Hooks.log("hook status unavailable: " + e);
                 }

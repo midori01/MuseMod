@@ -39,10 +39,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -68,7 +65,6 @@ final class UsageIndicator {
     private static Object avatarBounds, pillBounds;
     private static Method userPrefs, getString;
     private static Object metrics, shownHeader;
-    private static List<Map<?, ?>> chrome = new ArrayList<>();
     private static float[] anchor;
     private static boolean centered;
     private static float slideFrom;
@@ -97,7 +93,7 @@ final class UsageIndicator {
     static void install(ClassLoader classLoader) {
         loader = classLoader;
         Hooks.install(SettingsActivity.KEY_USAGE_INDICATOR, "usage", () -> {
-            Hooks.require("usage");
+            Hooks.require("session", "nav", "usage");
             current = Hooks.method("current");
             navigate = Hooks.method("navigate");
             instance = Hooks.method("instance");
@@ -150,7 +146,7 @@ final class UsageIndicator {
     // Muse reports no avatar position while its avatar size is set to hidden.
     private static void hookHeader() {
         Hooks.install(SettingsActivity.KEY_USAGE_INDICATOR, "hiddenAvatar", () -> {
-            Hooks.require("usage", "avatarSize");
+            Hooks.require("session", "usage", "avatarSize");
             Method prefs = Hooks.method("userPrefs");
             getString = prefs.getReturnType().getMethod("getString", String.class, String.class);
             Method effect = Hooks.method("headerEffect");
@@ -160,20 +156,6 @@ final class UsageIndicator {
                 @Override
                 protected void after(Hooks.Param param) throws IllegalAccessException {
                     shownHeader = shown.getBoolean(param.thisObject) ? owner.get(param.thisObject) : null;
-                }
-            });
-            Field geometry = Hooks.findField(Hooks.constructor("root").getDeclaringClass(), "$floatingChromeGeometry");
-            List<Field> maps = new ArrayList<>();
-            for (Field f : geometry.getType().getDeclaredFields()) {
-                if (Map.class.isAssignableFrom(f.getType())) maps.add(Hooks.findField(geometry.getType(), f.getName()));
-            }
-            if (maps.isEmpty()) throw new IllegalStateException("header buttons");
-            Hooks.hook(Hooks.constructor("root"), new Hooks.Callback() {
-                @Override
-                protected void after(Hooks.Param param) throws IllegalAccessException {
-                    List<Map<?, ?>> found = new ArrayList<>();
-                    for (Field f : maps) found.add((Map<?, ?>) f.get(geometry.get(param.thisObject)));
-                    chrome = found;
                 }
             });
             userPrefs = prefs;
@@ -573,13 +555,11 @@ final class UsageIndicator {
         int top = insets == null ? 0 : insets.getSystemWindowInsetTop();
         float x, y;
         if (anchor == null) {
-            // Without the avatar and its name, take their place in the header, level with the buttons.
-            int window = view.getRootView().getWidth();
+            // Without the avatar and its name, take their place in the chat's header, level with the buttons.
+            float side = dp(view, Math.round(Navigation.dock));
             boolean rtl = view.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-            float[] menu = menuButton(window, top + dp(view, 60), rtl);
-            float shift = menu == null ? 0 : rtl ? menu[2] + dp(view, 16) - window : menu[0] - dp(view, 16);
-            x = (window + shift - width) / 2f;
-            y = (menu == null ? top + dp(view, 38) : (menu[1] + menu[3]) / 2f) - height / 2f;
+            x = (view.getRootView().getWidth() + (rtl ? -side : side) - width) / 2f;
+            y = top + dp(view, 30) - height / 2f;
         } else {
             x = (anchor[0] + anchor[2] - width) / 2f;
             y = Math.max(top - dp(view, 8), anchor[1] - height - dp(view, 4));
@@ -602,20 +582,6 @@ final class UsageIndicator {
         }
         if (view.getTranslationX() != x) view.setTranslationX(x);
         if (view.getTranslationY() != y) view.setTranslationY(y);
-    }
-
-    // The round button next to the chat, after any docked side panel.
-    private static float[] menuButton(int window, int bottom, boolean rtl) {
-        float[] menu = null;
-        for (Map<?, ?> rects : chrome) {
-            for (Object value : rects.values()) {
-                float[] r = parseRect(value);
-                if (r == null || Math.abs(r[2] - r[0] - r[3] + r[1]) > 2 || r[1] > bottom) continue;
-                if (rtl ? r[0] < window / 2f : r[2] > window / 2f) continue;
-                if (menu == null || (rtl ? r[0] < menu[0] : r[0] > menu[0])) menu = r;
-            }
-        }
-        return menu;
     }
 
     // The top bounding rect reaches the screen edge; the path has the real hole.

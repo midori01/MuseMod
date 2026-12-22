@@ -46,16 +46,29 @@ public class MainHook extends XposedModule {
         }
     }
 
+    static String pref(String key, String def) {
+        try {
+            if (prefs == null) prefs = instance.getRemotePreferences(SettingsActivity.PREFS);
+            return prefs.getString(key, def);
+        } catch (Throwable t) {
+            return def;
+        }
+    }
+
     static long prefTime(String key) {
         return prefs == null ? 0 : prefs.getLong(key, 0);
     }
 
     @Override
     public void onPackageReady(PackageReadyParam param) {
-        if (!TARGET_PKG.equals(param.getPackageName())) return;
+        if (!param.isFirstPackage()) return;
         instance = this;
         ClassLoader classLoader = param.getClassLoader();
         Hooks.init(this, classLoader);
+        if (!TARGET_PKG.equals(param.getPackageName())) {
+            AppIcon.install(this);
+            return;
+        }
         try {
             Hooks.targets = targets(param.getApplicationInfo(), getModuleApplicationInfo());
         } catch (Throwable t) {
@@ -77,11 +90,14 @@ public class MainHook extends XposedModule {
         hookAskBarAvatarCircle(classLoader);
         UsageIndicator.install(classLoader);
         Upsell.install(classLoader);
+        Prompts.install(classLoader);
         hookCallButton(classLoader);
         ChatText.install(this, classLoader);
         hookTabs(classLoader);
+        Navigation.install(classLoader);
         PillText.install(classLoader);
         DrawerEntry.install(classLoader, getModuleApplicationInfo());
+        AgentFiles.install(classLoader, getModuleApplicationInfo());
         AvatarChromaKey.install(classLoader);
         HookStatus.install(getModuleApplicationInfo());
     }
@@ -105,7 +121,7 @@ public class MainHook extends XposedModule {
         String version = null;
         try {
             Field code = ApplicationInfo.class.getField("longVersionCode");
-            version = "10-" + code.getLong(app) + "-" + code.getLong(module);
+            version = "14-" + code.getLong(app) + "-" + code.getLong(module);
             try (InputStream in = Files.newInputStream(file.toPath())) {
                 Properties cached = new Properties();
                 cached.load(in);

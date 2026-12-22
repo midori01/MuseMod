@@ -1,5 +1,7 @@
 package com.midori.musemod;
 
+import android.annotation.SuppressLint;
+import android.content.Context;
 import android.util.Log;
 
 import java.lang.invoke.MethodType;
@@ -30,6 +32,11 @@ final class Hooks {
     static void init(XposedModule m, ClassLoader cl) {
         loader = cl;
         module = m;
+    }
+
+    @SuppressLint("PrivateApi")
+    static Context app() throws ReflectiveOperationException {
+        return (Context) Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null);
     }
 
     static void log(String msg) {
