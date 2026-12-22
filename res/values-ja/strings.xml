@@ -39,6 +39,7 @@
     <string name="app_icon_missing">Museにカスタムアバターがありません</string>
     <string name="app_icon_closed">Museを一度開いてから戻ってください</string>
     <string name="app_icon_restart">ホームアプリを再起動すると適用されます</string>
+    <string name="app_icon_root">このホーム画面のアイコンを変えるにはroot権限が必要です</string>
     <string name="hide_call_title">通話ボタンを非表示</string>
     <string name="hide_call_summary">待機中は右上の電話ボタンを非表示にします。</string>
     <string name="hide_menu_title">サイドパネルボタンを非表示</string>

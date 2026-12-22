@@ -75,6 +75,15 @@ final class AppIcon {
         return out.toByteArray();
     }
 
+    // For launchers that take a plain picture and shape it themselves.
+    static byte[] square(byte[] image) {
+        int edge = (SIZE - VISIBLE) / 2;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Bitmap.createBitmap(BitmapFactory.decodeByteArray(image, 0, image.length), edge, edge, VISIBLE, VISIBLE)
+            .compress(Bitmap.CompressFormat.PNG, 100, out);
+        return out.toByteArray();
+    }
+
     private static File latest(Context muse, String prefix) {
         File[] files = new File(muse.getFilesDir(), "avatar_cache").listFiles((dir, name) -> name.startsWith(prefix));
         File latest = null;

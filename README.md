@@ -59,8 +59,11 @@ the launcher yourself. Open MuseMod after changing the avatar, while Muse is
 running, to update the icon. It uses the light or dark version of the avatar,
 depending on the theme Muse is using at that time. After switching launchers,
 turn the option off and on again. The recommended scope lists the launchers of
-common brands, ROMs and launcher apps. Only Pixel Launcher was tested; launchers
-that take icons from their own theme may keep the original one.
+common brands, ROMs and launcher apps. The HyperOS 4 launcher has no Java code
+to hook, so there MuseMod puts the avatar into the theme's custom icons instead,
+which needs root. Open MuseMod again after changing the theme. Only Pixel
+Launcher and the HyperOS 4 launcher were tested; launchers that take icons from
+their own theme may keep the original one.
 
 **Hide call button** (off by default). Hides the phone button and its tooltip
 in the chat header while idle. Call controls stay available during a call.

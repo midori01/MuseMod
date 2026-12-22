@@ -88,6 +88,7 @@ public class SettingsActivity extends Activity {
     static final String KEY_HIDE_PROMPTS = "hide_prompts";
     static final String KEY_APP_ICON = "app_icon";
     static final String KEY_APP_ICON_HASH = "app_icon_hash";
+    private static final String THEME_ICON = "/data/system/theme_magic/customized_icons/" + MainHook.TARGET_PKG + ".png";
     static final String KEY_HIDE_CALL = "hide_call_button";
     static final String KEY_CHAT_TEXT_SIZE = "chat_text_size";
     static final String KEY_HIDE_TABS = "hide_tabs";
@@ -599,8 +600,9 @@ public class SettingsActivity extends Activity {
                 if (key.equals(KEY_USAGE_REMAINING)) editor.putLong(KEY_REMAINING_SET, System.currentTimeMillis());
                 editor.apply();
                 if (key.equals(KEY_AVATAR_CHROMA_KEY)) checkRestart(isChecked);
-                if (key.equals(KEY_APP_ICON) && isChecked) {
-                    requestAvatar(true);
+                if (key.equals(KEY_APP_ICON)) {
+                    if (isChecked) requestAvatar(true);
+                    else if (isNative(launcher())) saveThemeIcon(null, true);
                     requestLauncher();
                 }
                 updateStates();
@@ -1112,8 +1114,10 @@ public class SettingsActivity extends Activity {
                     Bundle extras = getResultExtras(true);
                     byte[] image = extras.getByteArray(AppIcon.AVATAR);
                     boolean answered = extras.containsKey(AppIcon.AVATAR);
-                    if (answered) saveAvatar(image, chosen);
-                    if (chosen && image == null && (answered || !prefs.contains(KEY_APP_ICON_HASH))) {
+                    boolean themed = isNative(launcher());
+                    if (answered && themed) saveThemeIcon(image, chosen);
+                    else if (answered) saveAvatar(image, chosen);
+                    if (chosen && image == null && (answered || themed || !prefs.contains(KEY_APP_ICON_HASH))) {
                         toast(answered ? R.string.app_icon_missing : R.string.app_icon_closed);
                     }
                 }
@@ -1135,7 +1139,6 @@ public class SettingsActivity extends Activity {
                         }
                     }
                     if (!remote.edit().putInt(KEY_APP_ICON_HASH, hash).commit() || old == hash) return;
-                    // A launcher from before a module update does not see the change.
                     if (!chosen) runOnUiThread(this::requestLauncher);
                     if (old != 0) bound.deleteRemoteFile(AppIcon.file(old));
                 } catch (IOException | RuntimeException ignored) {
@@ -1144,27 +1147,69 @@ public class SettingsActivity extends Activity {
         }).start();
     }
 
-    // The launcher draws the icon, so the module has to run there too.
-    private void requestLauncher() {
+    // Null while no default launcher is set, Android itself answers then.
+    private String launcher() {
         ResolveInfo home = getPackageManager().resolveActivity(
             new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+        return home == null || home.activityInfo.packageName.equals("android") ? null : home.activityInfo.packageName;
+    }
+
+    // The HyperOS 4 launcher has no Java code to hook, but it uses the icons in the theme folder.
+    private boolean isNative(String launcher) {
+        if (launcher == null) return false;
+        try {
+            Bundle data = getPackageManager().getApplicationInfo(launcher, PackageManager.GET_META_DATA).metaData;
+            return data != null && data.containsKey("hyperos_app_lib_name");
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    // Null restores Muse's own icon.
+    private void saveThemeIcon(byte[] image, boolean chosen) {
+        SharedPreferences remote = prefs;
+        String stop = "am force-stop --user " + android.os.Process.myUid() / 100000 + " " + launcher();
+        new Thread(() -> {
+            synchronized (AppIcon.class) {
+                boolean saved = false, show = image != null && remote.getBoolean(KEY_APP_ICON, false);
+                try {
+                    byte[] icon = show ? AppIcon.square(image) : new byte[0];
+                    Process process = new ProcessBuilder("su", "-c", "f=" + THEME_ICON + "; " + (show
+                        ? "cat > $f.new && if cmp -s $f.new $f; then rm $f.new; else chown $(stat -c %u:%g ${f%/*}) $f.new"
+                            + " && chmod 644 $f.new && mv $f.new $f && " + stop + "; fi"
+                        : "[ ! -f $f ] || { rm $f && " + stop + "; }")).start();
+                    try (OutputStream out = process.getOutputStream()) {
+                        out.write(icon);
+                    }
+                    saved = process.waitFor() == 0;
+                } catch (IOException | InterruptedException | RuntimeException ignored) {
+                }
+                if (!saved && chosen) runOnUiThread(() -> toast(R.string.app_icon_root));
+            }
+        }).start();
+    }
+
+    // The launcher draws the icon, so the module has to run there too.
+    private void requestLauncher() {
+        String launcher = launcher();
+        if (isNative(launcher)) return;
         XposedService bound = service;
         SharedPreferences remote = prefs;
-        // Android itself answers while no default launcher is set.
-        if (bound == null || home == null || home.activityInfo.packageName.equals("android")) {
+        if (bound == null || launcher == null) {
             toast(R.string.app_icon_restart);
             return;
         }
-        String launcher = home.activityInfo.packageName;
         new Thread(() -> {
             try {
                 if (bound.getScope().contains(launcher)) {
+                    // A launcher from before a module update does not see changes.
                     for (HookedTarget target : bound.getRunningTargets()) {
                         if (target.getProcessName().equals(launcher) && target.getState() == HookedTarget.State.UP_TO_DATE) return;
                     }
                     restart(launcher);
                     return;
                 }
+                if (!remote.getBoolean(KEY_APP_ICON, false)) return;
                 bound.requestScope(Collections.singletonList(launcher), new XposedService.OnScopeEventListener() {
                     @Override
                     public void onScopeRequestApproved(List<String> approved) {

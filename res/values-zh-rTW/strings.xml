@@ -39,6 +39,7 @@
     <string name="app_icon_missing">Muse 裡沒有自訂頭像</string>
     <string name="app_icon_closed">請先開啟一次 Muse 再回來</string>
     <string name="app_icon_restart">重新啟動主畫面應用程式後生效</string>
+    <string name="app_icon_root">在這個主畫面上更換圖示需要 root 權限</string>
     <string name="hide_call_title">隱藏通話按鈕</string>
     <string name="hide_call_summary">閒置時隱藏聊天右上角電話按鈕。</string>
     <string name="hide_menu_title">隱藏側邊面板按鈕</string>

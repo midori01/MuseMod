@@ -39,6 +39,7 @@
     <string name="app_icon_missing">Muse에 사용자 지정 아바타가 없습니다</string>
     <string name="app_icon_closed">Muse를 한 번 연 뒤 돌아오세요</string>
     <string name="app_icon_restart">홈 앱을 다시 시작하면 적용됩니다</string>
+    <string name="app_icon_root">이 홈 화면의 아이콘을 바꾸려면 루트 권한이 필요합니다</string>
     <string name="hide_call_title">통화 버튼 숨기기</string>
     <string name="hide_call_summary">대기 중에는 전화 버튼을 숨깁니다.</string>
     <string name="hide_menu_title">사이드 패널 버튼 숨기기</string>

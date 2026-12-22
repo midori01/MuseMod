@@ -42,6 +42,7 @@
     <string name="app_icon_missing">No custom avatar found in Muse</string>
     <string name="app_icon_closed">Open Muse once, then return here</string>
     <string name="app_icon_restart">Restart your home screen app to apply</string>
+    <string name="app_icon_root">Root access is needed to change the icon on this home screen</string>
     <string name="hide_call_title">Hide call button</string>
     <string name="hide_call_summary">Hide the phone button while idle.</string>
     <string name="hide_menu_title">Hide side panel button</string>
