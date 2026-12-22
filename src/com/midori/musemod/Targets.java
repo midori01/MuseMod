@@ -47,6 +47,7 @@ final class Targets {
             t.group("call", t::call);
             t.group("takeover", t::takeover);
             t.group("callButton", t::callButton);
+            t.group("avatarSize", t::avatarSize);
             t.group("composePref", t::composePref);
             t.group("tabs", t::tabs);
             t.group("chatText", t::chatText);
@@ -70,7 +71,7 @@ final class Targets {
         try {
             resolve.run();
         } catch (RuntimeException e) {
-            result.setProperty("error." + name, e.toString());
+            result.setProperty("error." + name, Hooks.describe(e));
         }
     }
 
@@ -151,8 +152,10 @@ final class Targets {
                 && m.getInvokes().stream().anyMatch(i -> i.getReturnTypeName().equals(rect))
                 && fields(m).filter(f -> f.getClassName().equals(metrics) && f.getTypeName().equals(STATE)).count() == 2));
         // The geometry check reads the avatar rectangle before the pill rectangle.
-        result.setProperty("bounds", fields(bounds).filter(f -> f.getClassName().equals(metrics)
-            && f.getTypeName().equals(STATE)).findFirst().get().getName());
+        List<FieldData> rects = fields(bounds).filter(f -> f.getClassName().equals(metrics)
+            && f.getTypeName().equals(STATE)).collect(Collectors.toList());
+        result.setProperty("bounds", rects.get(0).getName());
+        result.setProperty("pillBounds", rects.get(1).getName());
 
         ClassData nav = method("nav", find(MethodMatcher.create().name("<init>")
             .paramTypes("androidx.navigation3.runtime.NavBackStack"))
@@ -274,6 +277,16 @@ final class Targets {
             .collect(Collectors.toList()).indexOf(hidden);
         if (index < 4) throw new IllegalStateException("tab visibility");
         result.setProperty("hideTabsIndex", String.valueOf(index));
+    }
+
+    private void avatarSize() {
+        method("headerEffect", find(MethodMatcher.create().name("invoke").paramCount(0).declaredClass(ClassMatcher.create()
+            .addField(FieldMatcher.create().name("$canProvideAvatar"))
+            .addField(FieldMatcher.create().name("$reportsPillBottom")))));
+        String session = result.getProperty("session");
+        MethodData holder = one("avatar size", find(MethodMatcher.create().name("<init>").paramTypes(session).usingStrings("avatar_size")));
+        method("userPrefs", holder.getInvokes().stream().filter(m -> params(m, session)
+            && holder.getInvokes().stream().anyMatch(i -> i.getName().equals("getString") && i.getClassName().equals(m.getReturnTypeName()))));
     }
 
     private void composePref() {

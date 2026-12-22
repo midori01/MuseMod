@@ -5,6 +5,9 @@
     <string name="status_restart">重新啟動 Muse 以套用變更</string>
     <string name="status_active">運作中 · %1$s %2$s · API %3$d</string>
     <string name="status_inactive">未在 LSPosed 中啟用</string>
+    <string name="hooks_status">Hook %1$d/%2$d · Muse %3$s</string>
+    <string name="hooks_unknown">開啟 Muse 後即可檢查 Hook 狀態</string>
+    <string name="hooks_drawer">側邊面板 MuseMod 入口</string>
     <string name="update_checking">正在檢查…</string>
     <string name="update_latest">已是最新版本</string>
     <string name="update_available">更新至 %1$s</string>

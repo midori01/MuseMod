@@ -29,7 +29,9 @@ If Muse provides no readable count, the label shows the percentage. Colors turn
 amber at 90% used and red at 100%. **Reset countdown** shows the time until the
 weekly reset when available. **Size** and **Vertical position** adjust the
 label; tap a value to go back to the default. Tap the label to open Muse's usage sheet or long-press to
-switch between used and remaining until you change **Show remaining**.
+switch between used and remaining until you change **Show remaining**. If the
+avatar is hidden in Muse's settings, the label sits above the agent name, or in
+the middle of the header when the name is hidden too.
 
 **Hide upsell** (off by default). Hides the gift and Upgrade buttons and the
 upgrade banners in chats and the side panel. The subscription page stays as
@@ -74,6 +76,10 @@ Muse still runs an older module or needs a restart for a change, the header says
 so and highlights **Force stop Muse** (root required). The globe button switches
 between English, Simplified Chinese, Traditional Chinese (Taiwan and Hong Kong),
 Japanese and Korean.
+
+The header also counts the hooks that installed in Muse. Tap the line to see
+the state of each feature and the reason for a failure, for example after a
+Muse update. Open Muse once after updating it or MuseMod to refresh the count.
 
 ## Install
 

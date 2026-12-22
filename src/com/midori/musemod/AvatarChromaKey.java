@@ -38,17 +38,14 @@ final class AvatarChromaKey {
     // Apply the shader to the graphics layer shared by the poster and idle video.
     static void install(ClassLoader cl) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return;
-        try {
+        Hooks.install(SettingsActivity.KEY_AVATAR_CHROMA_KEY, "avatarActivity", () ->
             Hooks.hook(Activity.class.getDeclaredMethod("onResume"), new Hooks.Callback() {
                 @Override
                 protected void after(Hooks.Param param) {
                     activity = new WeakReference<>((Activity) param.thisObject);
                 }
-            });
-        } catch (Throwable t) {
-            Hooks.log(MainHook.TAG + ": avatar activity unavailable: " + t);
-        }
-        try {
+            }));
+        Hooks.install(SettingsActivity.KEY_AVATAR_CHROMA_KEY, "chatAvatar", () -> {
             Hooks.require("graphics", "pill", "rest");
             Method graphicsLayer = Hooks.method("graphicsLayer");
             Object layer = layer(cl, false);
@@ -64,10 +61,8 @@ final class AvatarChromaKey {
                     }
                 }
             });
-        } catch (Throwable t) {
-            Hooks.log(MainHook.TAG + ": chat avatar unavailable: " + t);
-        }
-        try {
+        });
+        Hooks.install(SettingsActivity.KEY_AVATAR_CHROMA_KEY, "callAvatar", () -> {
             Hooks.require("graphics", "call");
             Method graphicsLayer = Hooks.method("graphicsLayer");
             Object callLayer = layer(cl, true);
@@ -93,10 +88,8 @@ final class AvatarChromaKey {
                     }
                 }
             });
-        } catch (Throwable t) {
-            Hooks.log(MainHook.TAG + ": call avatar unavailable: " + t);
-        }
-        try {
+        });
+        Hooks.install(SettingsActivity.KEY_AVATAR_CHROMA_KEY, "takeover", () -> {
             Hooks.require("pill", "takeover");
             // The pill gives the idle avatar and the call overlay separate modifiers.
             Method idle = Hooks.method("idle");
@@ -123,9 +116,7 @@ final class AvatarChromaKey {
                     }
                 }
             });
-        } catch (Throwable t) {
-            Hooks.log(MainHook.TAG + ": takeover hide unavailable: " + t);
-        }
+        });
     }
 
     // PiP keeps the white backdrop: the window shows black behind it anyway.

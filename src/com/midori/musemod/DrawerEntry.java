@@ -33,7 +33,7 @@ final class DrawerEntry {
     private static Bitmap icon;
 
     static void install(ClassLoader loader, ApplicationInfo module) {
-        try {
+        Hooks.install("drawer_entry", "drawerEntry", () -> {
             Hooks.require("drawerEntry");
             Method slot = Hooks.method("drawerSlot");
             Method action = Hooks.method("drawerAction");
@@ -63,9 +63,7 @@ final class DrawerEntry {
                     view.invoke(null, param.args[0], null, factory, null, 0, 6);
                 }
             });
-        } catch (Throwable t) {
-            Hooks.log(MainHook.TAG + ": drawer entry unavailable: " + t);
-        }
+        });
     }
 
     private static View button(Context context, ApplicationInfo module) {

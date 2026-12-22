@@ -9,9 +9,9 @@ import io.github.libxposed.api.XposedInterface.Invoker;
 
 final class ChatText {
     static void install(MainHook module, ClassLoader loader) {
-        try {
+        Hooks.install(SettingsActivity.KEY_CHAT_TEXT_SIZE, "chatText", () -> {
             Hooks.require("chatText");
-            ComposePref scale = new ComposePref(loader, 100, () -> MainHook.pref(SettingsActivity.KEY_CHAT_TEXT_SIZE, 100));
+            ComposePref scale = new ComposePref("chatText", loader, () -> MainHook.pref(SettingsActivity.KEY_CHAT_TEXT_SIZE, 100));
             Object local = Hooks.getStaticObjectField(Hooks.findClass(Hooks.targets.getProperty("chatLocals"), loader),
                 Hooks.targets.getProperty("chatDensity"));
             Method consume = Hooks.method("chatConsume");
@@ -57,13 +57,11 @@ final class ChatText {
                             // Replaying after Compose has entered the provider would unbalance its groups.
                             if (dispatch && e instanceof InvocationTargetException) throw e.getCause();
                             failed = true;
-                            Hooks.log(MainHook.TAG + ": chat text size unavailable: " + e);
+                            Hooks.fail("chatText", e);
                         }
                     }
                 });
             }
-        } catch (Throwable t) {
-            Hooks.log(MainHook.TAG + ": chat text size unavailable: " + t);
-        }
+        });
     }
 }

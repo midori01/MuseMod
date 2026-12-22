@@ -1,5 +1,6 @@
 package com.midori.musemod;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -19,10 +20,13 @@ import android.text.style.ReplacementSpan;
 import android.text.style.TypefaceSpan;
 import android.util.TypedValue;
 import android.view.DisplayCutout;
+import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.view.animation.Interpolator;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -47,6 +51,8 @@ final class UsageIndicator {
     private static final Pattern TOKENS = Pattern.compile(
         "[(\uFF08][^)\uFF09\\d]*([0-9]+(?:[.,][0-9]+)*)[\\s\\p{Zs}]*([a-zA-Z]+\\.?|[\u4e07\u842c\u5104\u4ebf\u5146])?[^)\uFF09]*[)\uFF09]");
     private static final long REFRESH_INTERVAL_MS = 60_000;
+    private static final long SLIDE_MS = 300;
+    private static final Interpolator SLIDE = new PathInterpolator(0.2f, 0f, 0f, 1f);
 
     private static ClassLoader loader;
     private static Method current, navigate, instance, refresh, subscription, getValue;
@@ -56,8 +62,13 @@ final class UsageIndicator {
     private static long checkedReset;
     private static long nextResetCheck;
     private static String reset, shownReset;
-    private static Object avatarBounds;
-    private static float[] avatar;
+    private static Object avatarBounds, pillBounds;
+    private static Method userPrefs, getString;
+    private static Object metrics, shownHeader;
+    private static float[] anchor;
+    private static boolean centered;
+    private static float slideFrom;
+    private static long slideStart;
     private static WeakReference<Object> navigator = new WeakReference<>(null);
     private static Object session;
     private static Object repository;
@@ -81,7 +92,7 @@ final class UsageIndicator {
 
     static void install(ClassLoader classLoader) {
         loader = classLoader;
-        try {
+        Hooks.install(SettingsActivity.KEY_USAGE_INDICATOR, "usage", () -> {
             Hooks.require("usage");
             current = Hooks.method("current");
             navigate = Hooks.method("navigate");
@@ -96,12 +107,15 @@ final class UsageIndicator {
             int metricsIndex = Integer.parseInt(Hooks.targets.getProperty("statusPillMetricsIndex"));
             Field bounds = Hooks.findField(Hooks.findClass(Hooks.targets.getProperty("statusPillMetrics"), loader),
                 Hooks.targets.getProperty("bounds"));
+            Field pill = Hooks.findField(bounds.getDeclaringClass(), Hooks.targets.getProperty("pillBounds"));
             getValue = bounds.getType().getMethod("getValue");
             Hooks.hook(Hooks.constructor("root"), new Hooks.Callback() {
                 @Override
                 protected void after(Hooks.Param param) throws Throwable {
                     session = param.args[sessionIndex];
-                    avatarBounds = bounds.get(param.args[metricsIndex]);
+                    metrics = param.args[metricsIndex];
+                    avatarBounds = bounds.get(metrics);
+                    pillBounds = pill.get(metrics);
                 }
             });
             Hooks.hook(Hooks.constructor("nav"), new Hooks.Callback() {
@@ -124,15 +138,37 @@ final class UsageIndicator {
                     if (ACTIVITY.equals(activity.getClass().getName())) attach(activity);
                 }
             });
-            hookReset();
-            Hooks.log(MainHook.TAG + ": usage indicator hooks installed");
-        } catch (Throwable t) {
-            Hooks.log(MainHook.TAG + ": usage indicator unavailable: " + t);
-        }
+        });
+        hookHeader();
+        hookReset();
+    }
+
+    // Muse reports no avatar position while its avatar size is set to hidden.
+    private static void hookHeader() {
+        Hooks.install(SettingsActivity.KEY_USAGE_INDICATOR, "hiddenAvatar", () -> {
+            Hooks.require("usage", "avatarSize");
+            Method prefs = Hooks.method("userPrefs");
+            getString = prefs.getReturnType().getMethod("getString", String.class, String.class);
+            Method effect = Hooks.method("headerEffect");
+            Field shown = Hooks.findField(effect.getDeclaringClass(), "$canProvideAvatar");
+            Field owner = Hooks.findField(effect.getDeclaringClass(), "$pillMetrics");
+            Hooks.hook(effect, new Hooks.Callback() {
+                @Override
+                protected void after(Hooks.Param param) throws IllegalAccessException {
+                    shownHeader = shown.getBoolean(param.thisObject) ? owner.get(param.thisObject) : null;
+                }
+            });
+            userPrefs = prefs;
+        });
+    }
+
+    private static boolean avatarHidden() throws ReflectiveOperationException {
+        return userPrefs != null && session != null
+            && "hidden".equals(getString.invoke(userPrefs.invoke(null, session), "avatar_size", null));
     }
 
     private static void hookReset() {
-        try {
+        Hooks.install(SettingsActivity.KEY_USAGE_INDICATOR, "reset", () -> {
             Hooks.require("reset");
             Class<?> viewer = Hooks.findClass(Hooks.targets.getProperty("viewerSerializer"), loader);
             Class<?> change = Hooks.findClass(Hooks.targets.getProperty("changeSerializer"), loader);
@@ -153,9 +189,7 @@ final class UsageIndicator {
                     }
                 }
             });
-        } catch (Throwable t) {
-            Hooks.log(MainHook.TAG + ": reset countdown unavailable: " + t);
-        }
+        });
     }
 
     private static void attach(Activity activity) {
@@ -174,7 +208,8 @@ final class UsageIndicator {
             update();
             return true;
         });
-        decor.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        decor.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP | Gravity.LEFT));
         decor.getViewTreeObserver().addOnPreDrawListener(() -> {
             if (label == view) update();
             return true;
@@ -231,10 +266,7 @@ final class UsageIndicator {
                 shownDark = dark;
                 shownSize = size;
             }
-            if (!position(view)) {
-                hide(view);
-                return;
-            }
+            position(view);
             if (view.getVisibility() != View.VISIBLE) {
                 view.setAlpha(0f);
                 view.setVisibility(View.VISIBLE);
@@ -244,7 +276,7 @@ final class UsageIndicator {
             hide(view);
             if (!failed) {
                 failed = true;
-                Hooks.log(MainHook.TAG + ": usage indicator failed: " + t);
+                Hooks.fail("usage", t);
             }
         }
     }
@@ -253,8 +285,14 @@ final class UsageIndicator {
         if (avatarBounds == null || !MainHook.pref(SettingsActivity.KEY_USAGE_INDICATOR, false)) return false;
         Object nav = navigator.get();
         if (nav == null) return false;
-        avatar = parseRect(getValue.invoke(avatarBounds));
-        if (avatar == null) return false;
+        anchor = parseRect(getValue.invoke(avatarBounds));
+        if (anchor == null) {
+            if (shownHeader != metrics || !avatarHidden()) return false;
+            anchor = parseRect(getValue.invoke(pillBounds));
+        } else if (anchor[2] - anchor[0] > dp(label, 200)) {
+            // The expanded call avatar is several times its usual size.
+            return false;
+        }
         Object key = current.invoke(nav, true);
         String name = key == null ? "" : key.getClass().getName();
         return name.endsWith(".ConversationTabScreenKey") || name.endsWith(".ConversationScreenKey");
@@ -510,21 +548,33 @@ final class UsageIndicator {
         view.setBackground(bg);
     }
 
-    // False for the expanded call avatar, which is several times its usual size.
-    private static boolean position(TextView view) {
-        if (avatar[2] - avatar[0] > dp(view, 200)) return false;
+    private static void position(TextView view) {
         view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
         int width = view.getMeasuredWidth(), height = view.getMeasuredHeight();
         WindowInsets insets = view.getRootView().getRootWindowInsets();
-        int minTop = insets == null ? 0 : insets.getSystemWindowInsetTop() - dp(view, 8);
-        float x = (avatar[0] + avatar[2]) / 2f - width / 2f;
-        float y = Math.max(minTop, avatar[1] - height - dp(view, 4));
+        int top = insets == null ? 0 : insets.getSystemWindowInsetTop();
+        // Without the avatar and its name, line up with the header buttons.
+        float x = (anchor == null ? view.getRootView().getWidth() : anchor[0] + anchor[2]) / 2f - width / 2f;
+        float y = anchor == null ? top + dp(view, 38) - height / 2f
+            : Math.max(top - dp(view, 8), anchor[1] - height - dp(view, 4));
         RectF camera = camera(insets);
         if (x < camera.right && x + width > camera.left) y = Math.max(y, camera.bottom + dp(view, 2));
         y = Math.max(0, y + dp(view, MainHook.pref(SettingsActivity.KEY_USAGE_OFFSET, 0)));
+        // Slide between the header center and the space above the status text.
+        long now = SystemClock.uptimeMillis();
+        if (view.getVisibility() != View.VISIBLE || !ValueAnimator.areAnimatorsEnabled()) {
+            slideStart = 0;
+        } else if (centered != (anchor == null)) {
+            slideFrom = view.getTranslationY();
+            slideStart = now;
+        }
+        centered = anchor == null;
+        if (now - slideStart < SLIDE_MS) {
+            y = slideFrom + (y - slideFrom) * SLIDE.getInterpolation((now - slideStart) / (float) SLIDE_MS);
+            view.postInvalidateOnAnimation();
+        }
         if (view.getTranslationX() != x) view.setTranslationX(x);
         if (view.getTranslationY() != y) view.setTranslationY(y);
-        return true;
     }
 
     // The top bounding rect reaches the screen edge; the path has the real hole.

@@ -7,7 +7,13 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Properties;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import io.github.libxposed.api.XposedModule;
 
@@ -16,6 +22,8 @@ final class Hooks {
     private static XposedModule module;
     private static ClassLoader loader;
     static Properties targets;
+    static String lookupError;
+    private static final List<Entry> entries = new ArrayList<>();
 
     private Hooks() {}
 
@@ -30,6 +38,54 @@ final class Hooks {
         } catch (Throwable t) {
             Log.i(MainHook.TAG, msg);
         }
+    }
+
+    interface Installer {
+        void run() throws Throwable;
+    }
+
+    private static final class Entry {
+        final String feature, name;
+        String error;
+
+        Entry(String feature, String name) {
+            this.feature = feature;
+            this.name = name;
+        }
+    }
+
+    static void install(String feature, String name, Installer body) {
+        synchronized (entries) {
+            entries.add(new Entry(feature, name));
+        }
+        try {
+            body.run();
+        } catch (Throwable t) {
+            fail(name, t);
+        }
+    }
+
+    static void fail(String name, Throwable t) {
+        log(name + " unavailable: " + t);
+        synchronized (entries) {
+            for (Entry e : entries) {
+                if (e.name.equals(name)) e.error = describe(t);
+            }
+        }
+    }
+
+    static String describe(Throwable t) {
+        return t instanceof IllegalStateException && t.getMessage() != null ? t.getMessage() : t.toString();
+    }
+
+    static JSONArray report() throws JSONException {
+        JSONArray list = new JSONArray();
+        synchronized (entries) {
+            for (Entry e : entries) {
+                list.put(new JSONObject().put("feature", e.feature).put("name", e.name).put("error", e.error));
+            }
+        }
+        return list;
     }
 
     abstract static class Callback {
@@ -80,9 +136,10 @@ final class Hooks {
     }
 
     static void require(String... groups) {
+        if (targets == null) throw new IllegalStateException(lookupError);
         for (String group : groups) {
             String error = targets.getProperty("error." + group);
-            if (error != null) throw new IllegalStateException(group + ": " + error);
+            if (error != null) throw new IllegalStateException(error);
         }
     }
 

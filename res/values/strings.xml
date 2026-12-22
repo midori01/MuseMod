@@ -8,6 +8,9 @@
     <string name="status_restart">Restart Muse to apply changes</string>
     <string name="status_active">Active · %1$s %2$s · API %3$d</string>
     <string name="status_inactive">Not active in LSPosed</string>
+    <string name="hooks_status">Hooks %1$d/%2$d · Muse %3$s</string>
+    <string name="hooks_unknown">Open Muse to check the hooks</string>
+    <string name="hooks_drawer">MuseMod in the side panel</string>
     <string name="update_checking">Checking…</string>
     <string name="update_latest">Up to date</string>
     <string name="update_available">Update to %1$s</string>

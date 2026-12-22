@@ -59,11 +59,12 @@ public class MainHook extends XposedModule {
         try {
             Hooks.targets = targets(param.getApplicationInfo(), getModuleApplicationInfo());
         } catch (Throwable t) {
-            Hooks.log(TAG + ": target lookup failed: " + t);
+            Hooks.lookupError = "target lookup failed: " + t;
+            Hooks.log(Hooks.lookupError);
         }
         hookCallAudio();
         hookCallWindow();
-        try {
+        Hooks.install(SettingsActivity.KEY_UPDATE_IN_MUSE, "updates", () -> {
             String apk = getModuleApplicationInfo().sourceDir;
             Hooks.hook(Activity.class.getDeclaredMethod("onResume"), new Hooks.Callback() {
                 @Override
@@ -71,10 +72,7 @@ public class MainHook extends XposedModule {
                     Updates.onResume(((Activity) param.thisObject).getApplicationContext(), apk);
                 }
             });
-        } catch (Throwable t) {
-            Hooks.log(TAG + ": update notifications unavailable: " + t);
-        }
-        if (Hooks.targets == null) return;
+        });
         hookWidget();
         hookAskBarAvatarCircle(classLoader);
         UsageIndicator.install(classLoader);
@@ -85,22 +83,21 @@ public class MainHook extends XposedModule {
         PillText.install(classLoader);
         DrawerEntry.install(classLoader, getModuleApplicationInfo());
         AvatarChromaKey.install(classLoader);
+        HookStatus.install(getModuleApplicationInfo());
     }
 
     private static void hookTabs(ClassLoader loader) {
-        try {
+        Hooks.install(SettingsActivity.KEY_HIDE_TABS, "tabs", () -> {
             Hooks.require("tabs");
             Constructor<?> layout = Hooks.constructor("tabLayout");
             int index = Integer.parseInt(Hooks.targets.getProperty("hideTabsIndex"));
-            ComposePref hidden = new ComposePref(loader, false, () -> pref(SettingsActivity.KEY_HIDE_TABS, false));
+            ComposePref hidden = new ComposePref("tabs", loader, () -> pref(SettingsActivity.KEY_HIDE_TABS, false));
             Hooks.hook(layout, new Hooks.Callback() {
                 protected void before(Hooks.Param param) throws ReflectiveOperationException {
                     if ((boolean) hidden.value()) param.args[index] = true;
                 }
             });
-        } catch (Throwable t) {
-            Hooks.log(TAG + ": hide tabs unavailable: " + t);
-        }
+        });
     }
 
     private static Properties targets(ApplicationInfo app, ApplicationInfo module) {
@@ -108,7 +105,7 @@ public class MainHook extends XposedModule {
         String version = null;
         try {
             Field code = ApplicationInfo.class.getField("longVersionCode");
-            version = "9-" + code.getLong(app) + "-" + code.getLong(module);
+            version = "10-" + code.getLong(app) + "-" + code.getLong(module);
             try (InputStream in = Files.newInputStream(file.toPath())) {
                 Properties cached = new Properties();
                 cached.load(in);
@@ -139,7 +136,7 @@ public class MainHook extends XposedModule {
     }
 
     private static void hookWidget() {
-        try {
+        Hooks.install(SettingsActivity.KEY_TRANSPARENT_WIDGETS, "widget", () -> {
             Hooks.require("widget");
             Hooks.hook(Hooks.method("bitmap"),
                 new Hooks.Callback() {
@@ -162,14 +159,11 @@ public class MainHook extends XposedModule {
                     }
                 }
             );
-            Hooks.log(TAG + ": hooked widget avatar");
-        } catch (Throwable t) {
-            Hooks.log(TAG + ": failed to hook widget avatar: " + t);
-        }
+        });
     }
 
     private static void hookCallButton(ClassLoader loader) {
-        try {
+        Hooks.install(SettingsActivity.KEY_HIDE_CALL, "callButton", () -> {
             Hooks.require("callButton");
             Method provider = Hooks.method("callButton");
             Method busy = Hooks.method("callBusy");
@@ -187,30 +181,26 @@ public class MainHook extends XposedModule {
                     if (busy.getDeclaringClass().isInstance(state) && !(boolean) busy.invoke(state)) param.setResult(null);
                 }
             });
-        } catch (Throwable t) {
-            Hooks.log(TAG + ": hide call button unavailable: " + t);
-        }
+        });
     }
 
     // Muse only enters picture-in-picture through auto-enter.
     private static void hookCallWindow() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
-        try {
+        Hooks.install(SettingsActivity.KEY_HIDE_CALL_WINDOW, "callWindow", () -> {
             Hooks.hook(PictureInPictureParams.Builder.class.getMethod("setAutoEnterEnabled", boolean.class), new Hooks.Callback() {
                 @Override
                 protected void before(Hooks.Param param) {
                     if (pref(SettingsActivity.KEY_HIDE_CALL_WINDOW, false)) param.args[0] = false;
                 }
             });
-        } catch (Throwable t) {
-            Hooks.log(TAG + ": call window unavailable: " + t);
-        }
+        });
     }
 
     // Screen recording captures only media, game and unknown usages, so play
     // call audio as media when the option is on.
     private static void hookCallAudio() {
-        try {
+        Hooks.install(SettingsActivity.KEY_RECORDABLE_CALLS, "callAudio", () -> {
             Hooks.hook(AudioAttributes.Builder.class.getDeclaredMethod("build"), new Hooks.Callback() {
                 @Override
                 protected void after(Hooks.Param param) {
@@ -220,15 +210,12 @@ public class MainHook extends XposedModule {
                     }
                 }
             });
-            Hooks.log(TAG + ": hooked call audio attributes");
-        } catch (Throwable t) {
-            Hooks.log(TAG + ": failed to hook call audio: " + t);
-        }
+        });
     }
 
     // The ask bar draws the avatar on a circle filled with the button color; swap it for a transparent one while that row composes.
     private static void hookAskBarAvatarCircle(ClassLoader classLoader) {
-        try {
+        Hooks.install(SettingsActivity.KEY_TRANSPARENT_WIDGETS, "askBar", () -> {
             Hooks.require("ask");
             Hooks.hook(Hooks.method("row"), new Hooks.Callback() {
                 private final ThreadLocal<int[]> depth = new ThreadLocal<int[]>() {
@@ -273,7 +260,7 @@ public class MainHook extends XposedModule {
                         return true;
                     } catch (Throwable t) {
                         failed = true;
-                        Hooks.log(TAG + ": ask bar avatar circle unavailable: " + t);
+                        Hooks.fail("askBar", t);
                         return false;
                     }
                 }
@@ -286,10 +273,7 @@ public class MainHook extends XposedModule {
                     }
                 }
             });
-            Hooks.log(TAG + ": hooked ask bar avatar");
-        } catch (Throwable t) {
-            Hooks.log(TAG + ": failed to hook ask bar avatar: " + t);
-        }
+        });
     }
 
     private static Bitmap removeSolidBackground(Bitmap src) {

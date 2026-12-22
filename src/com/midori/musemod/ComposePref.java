@@ -5,25 +5,34 @@ import android.app.Activity;
 import java.lang.reflect.Method;
 import java.util.function.Supplier;
 
+// Reading the state makes Compose redraw when the setting changes. Without it, changes wait for the next redraw.
 final class ComposePref {
-    private final Object state;
-    private final Method get;
+    private final Supplier<?> read;
+    private Object state;
+    private Method get;
 
-    ComposePref(ClassLoader loader, Object initial, Supplier<?> read) throws ReflectiveOperationException {
-        Hooks.require("composePref");
-        Object policy = Hooks.getStaticObjectField(Hooks.findClass(Hooks.targets.getProperty("prefPolicy"), loader),
-            Hooks.targets.getProperty("prefPolicyField"));
-        state = Hooks.constructor("prefState").newInstance(policy, initial);
-        Method set = Hooks.method("prefSet");
-        get = set.getDeclaringClass().getMethod("getValue");
-        Hooks.hook(Activity.class.getDeclaredMethod("onResume"), new Hooks.Callback() {
-            protected void after(Hooks.Param param) throws ReflectiveOperationException {
-                set.invoke(state, read.get());
-            }
-        });
+    ComposePref(String hook, ClassLoader loader, Supplier<?> read) {
+        this.read = read;
+        try {
+            Hooks.require("composePref");
+            Object policy = Hooks.getStaticObjectField(Hooks.findClass(Hooks.targets.getProperty("prefPolicy"), loader),
+                Hooks.targets.getProperty("prefPolicyField"));
+            Object created = Hooks.constructor("prefState").newInstance(policy, read.get());
+            Method set = Hooks.method("prefSet");
+            get = set.getDeclaringClass().getMethod("getValue");
+            Hooks.hook(Activity.class.getDeclaredMethod("onResume"), new Hooks.Callback() {
+                protected void after(Hooks.Param param) throws ReflectiveOperationException {
+                    set.invoke(created, read.get());
+                }
+            });
+            state = created;
+        } catch (Throwable t) {
+            Hooks.fail(hook, t);
+        }
     }
 
     Object value() throws ReflectiveOperationException {
-        return get.invoke(state);
+        if (state != null) get.invoke(state);
+        return read.get();
     }
 }

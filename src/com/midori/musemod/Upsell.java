@@ -6,7 +6,7 @@ import java.lang.reflect.Method;
 final class Upsell {
     static void install(ClassLoader loader) {
         for (String key : new String[]{"gift", "plans", "usageCta", "drawer", "statusLink", "banner", "fallback"}) {
-            try {
+            Hooks.install(SettingsActivity.KEY_HIDE_UPSELL, key, () -> {
                 Hooks.require(key);
                 Method method = Hooks.method(key);
                 switch (key) {
@@ -50,9 +50,7 @@ final class Upsell {
                             }
                         });
                 }
-            } catch (Throwable t) {
-                Hooks.log(MainHook.TAG + ": " + key + " unavailable: " + t);
-            }
+            });
         }
     }
 

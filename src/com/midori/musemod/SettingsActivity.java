@@ -3,9 +3,11 @@ package com.midori.musemod;
 import android.animation.LayoutTransition;
 import android.app.Activity;
 import android.app.LocaleManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -21,6 +23,7 @@ import android.os.Bundle;
 import android.os.LocaleList;
 import android.text.SpannableString;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.LeadingMarginSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -42,13 +45,18 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.IntFunction;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import io.github.libxposed.service.HookedTarget;
@@ -83,7 +91,7 @@ public class SettingsActivity extends Activity {
 
     private final List<Runnable> binders = new ArrayList<>();
     private SharedPreferences prefs;
-    private TextView status, stop;
+    private TextView status, hooks, stop;
     // Delivered once per process, so it has to outlive the activity.
     private static volatile XposedService service;
     private volatile String framework;
@@ -365,13 +373,22 @@ public class SettingsActivity extends Activity {
         LinearLayout bottom = new LinearLayout(this);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
         bottom.setPadding(dp(4), dp(12), 0, 0);
+        hooks = text("", 13, android.R.attr.textColorSecondary);
+        hooks.setPadding(0, dp(8), 0, dp(8));
+        hooks.setBackground(new RippleDrawable(ColorStateList.valueOf(attrColor(android.R.attr.colorControlHighlight)),
+            null, round(0xFFFFFFFF, dp(8))));
+        hooks.setVisibility(View.GONE);
+        LinearLayout states = new LinearLayout(this);
+        states.setOrientation(LinearLayout.VERTICAL);
+        states.addView(status);
+        states.addView(hooks);
         LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
         statusLp.rightMargin = dp(8);
-        bottom.addView(status, statusLp);
+        bottom.addView(states, statusLp);
         ((LinearLayout.LayoutParams) stop.getLayoutParams()).rightMargin = 0;
         bottom.addView(stop);
         header.addView(bottom);
-        setStatus(getString(R.string.status_inactive), attrColor(android.R.attr.textColorSecondary));
+        setStatus(status, getString(R.string.status_inactive), attrColor(android.R.attr.textColorSecondary));
         return header;
     }
 
@@ -403,12 +420,7 @@ public class SettingsActivity extends Activity {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(8), dp(8), dp(8), dp(8));
-        ScrollView panel = new ScrollView(this);
-        panel.setBackground(round(menuColor(), dp(24)));
-        panel.setClipToOutline(true);
-        panel.setVerticalScrollBarEnabled(false);
-        panel.addView(list);
-        PopupWindow menu = new PopupWindow(panel, dp(232), LinearLayout.LayoutParams.WRAP_CONTENT, true);
+        PopupWindow menu = popup(list, dp(232));
         for (int i = 0; i < names.length; i++) {
             int index = i;
             boolean current = i == selected;
@@ -432,9 +444,24 @@ public class SettingsActivity extends Activity {
             });
             list.addView(item, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
         }
-        menu.setElevation(dp(8));
-        menu.showAsDropDown(anchor, anchor.getWidth() - menu.getWidth(), dp(8));
-        panel.setPivotX(menu.getWidth());
+        show(menu, anchor, anchor.getWidth() - menu.getWidth(), menu.getWidth());
+    }
+
+    private PopupWindow popup(View content, int width) {
+        ScrollView panel = new ScrollView(this);
+        panel.setBackground(round(menuColor(), dp(24)));
+        panel.setClipToOutline(true);
+        panel.setVerticalScrollBarEnabled(false);
+        panel.addView(content);
+        PopupWindow popup = new PopupWindow(panel, width, LinearLayout.LayoutParams.WRAP_CONTENT, true);
+        popup.setElevation(dp(8));
+        return popup;
+    }
+
+    private static void show(PopupWindow popup, View anchor, int x, int pivotX) {
+        View panel = popup.getContentView();
+        popup.showAsDropDown(anchor, x, Math.round(8 * anchor.getResources().getDisplayMetrics().density));
+        panel.setPivotX(pivotX);
         panel.setPivotY(0);
         panel.setAlpha(0);
         panel.setScaleX(0.9f);
@@ -519,6 +546,110 @@ public class SettingsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (framework != null) checkRestart(null);
+        checkHooks();
+    }
+
+    // Muse answers while it runs. Otherwise the last answer stands until either app is updated.
+    private void checkHooks() {
+        sendOrderedBroadcast(new Intent(HookStatus.ACTION).setPackage(MainHook.TARGET_PKG).addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
+            null, new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    showHooks(getResultData());
+                }
+            }, null, RESULT_OK, null, null);
+    }
+
+    private void showHooks(String answer) {
+        SharedPreferences state = getPreferences(MODE_PRIVATE);
+        if (answer != null) state.edit().putString("hooks", answer).apply();
+        PackageInfo muse;
+        try {
+            muse = HookStatus.muse(this);
+        } catch (PackageManager.NameNotFoundException e) {
+            muse = null;
+        }
+        if (muse == null || answer == null && framework == null) {
+            hooks.setVisibility(View.GONE);
+            return;
+        }
+        hooks.setVisibility(View.VISIBLE);
+        try {
+            JSONObject report = new JSONObject(answer != null ? answer : state.getString("hooks", ""));
+            if (report.getLong("module") == getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode()
+                && report.getLong("muse") == muse.getLongVersionCode()) {
+                JSONArray list = report.getJSONArray("hooks");
+                int working = 0;
+                for (int i = 0; i < list.length(); i++) {
+                    if (!list.getJSONObject(i).has("error")) working++;
+                }
+                setStatus(hooks, getString(R.string.hooks_status, working, list.length(), muse.versionName) + "  \u203A",
+                    working == list.length() ? 0xFF34A853 : 0xFFEA4335);
+                hooks.setOnClickListener(v -> showHookList(v, list));
+                return;
+            }
+        } catch (JSONException | PackageManager.NameNotFoundException ignored) {
+        }
+        setStatus(hooks, getString(R.string.hooks_unknown), attrColor(android.R.attr.textColorSecondary));
+        hooks.setOnClickListener(null);
+        hooks.setClickable(false);
+    }
+
+    private void showHookList(View anchor, JSONArray hooks) {
+        Map<String, List<JSONObject>> features = new HashMap<>();
+        for (int i = 0; i < hooks.length(); i++) {
+            JSONObject hook = hooks.optJSONObject(i);
+            features.computeIfAbsent(hook.optString("feature"), k -> new ArrayList<>()).add(hook);
+        }
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(20), dp(12), dp(20), dp(12));
+        featureTitles().forEach((feature, name) -> {
+            List<JSONObject> members = features.get(feature);
+            if (members == null) return;
+            StringBuilder errors = new StringBuilder();
+            int working = 0;
+            for (JSONObject hook : members) {
+                if (!hook.has("error")) {
+                    working++;
+                    continue;
+                }
+                if (errors.length() > 0) errors.append('\n');
+                errors.append(hook.optString("name")).append(": ").append(hook.optString("error"));
+            }
+            LinearLayout row = new LinearLayout(this);
+            row.setPadding(0, dp(7), 0, 0);
+            TextView title = text("", 14, android.R.attr.textColorPrimary);
+            setStatus(title, name, errors.length() == 0 ? 0xFF34A853 : 0xFFEA4335);
+            row.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            TextView count = text(working + "/" + members.size(), 13, android.R.attr.textColorSecondary);
+            count.setPadding(dp(12), 0, 0, 0);
+            row.addView(count);
+            list.addView(row);
+            TextView detail = text(errors, 12, android.R.attr.textColorSecondary);
+            detail.setPadding(dp(16), dp(2), 0, dp(7));
+            detail.setTextIsSelectable(true);
+            if (errors.length() > 0) list.addView(detail);
+            else row.setPadding(0, dp(7), 0, dp(7));
+        });
+        show(popup(list, Math.min(dp(312), getResources().getDisplayMetrics().widthPixels - dp(32))), anchor, 0, 0);
+    }
+
+    private Map<String, String> featureTitles() {
+        Map<String, String> titles = new LinkedHashMap<>();
+        titles.put(KEY_TRANSPARENT_WIDGETS, getString(R.string.transparent_widgets_title));
+        titles.put(KEY_AVATAR_CHROMA_KEY, getString(R.string.avatar_chroma_key_title));
+        titles.put(KEY_CHAT_TEXT_SIZE, getString(R.string.chat_text_title));
+        titles.put(KEY_HIDE_NAME, getString(R.string.hide_name_title) + " / " + getString(R.string.hide_activity_title));
+        titles.put(KEY_HIDE_UPSELL, getString(R.string.hide_upsell_title));
+        titles.put(KEY_HIDE_CALL, getString(R.string.hide_call_title));
+        titles.put(KEY_HIDE_TABS, getString(R.string.hide_tabs_title));
+        titles.put(KEY_USAGE_INDICATOR, getString(R.string.usage_indicator_title));
+        titles.put(KEY_RECORDABLE_CALLS, getString(R.string.recordable_calls_title));
+        titles.put(KEY_HIDE_CALL_WINDOW, getString(R.string.hide_call_window_title));
+        titles.put(KEY_UPDATE_IN_MUSE, getString(R.string.update_in_muse_title));
+        titles.put("drawer_entry", getString(R.string.hooks_drawer));
+        return titles;
     }
 
     // Muse needs a restart when it still runs an older module, or when the
@@ -528,6 +659,7 @@ public class SettingsActivity extends Activity {
             try {
                 framework = getString(R.string.status_active, bound.getFrameworkName(), bound.getFrameworkVersion(), bound.getApiVersion());
                 checkRestart(null);
+                runOnUiThread(this::checkHooks);
                 load(bound.getRemotePreferences(PREFS));
             } catch (XposedService.ServiceException ignored) {
             }
@@ -557,15 +689,16 @@ public class SettingsActivity extends Activity {
                 }
                 boolean restart = old || muse != 0 && changed == muse;
                 highlight(stop, restart);
-                setStatus(restart ? getString(R.string.status_restart) : framework, restart ? 0xFFF9AB00 : 0xFF34A853);
+                setStatus(status, restart ? getString(R.string.status_restart) : framework, restart ? 0xFFF9AB00 : 0xFF34A853);
             });
         }).start();
     }
 
-    private void setStatus(String value, int dot) {
+    private static void setStatus(TextView view, String value, int dot) {
         SpannableString text = new SpannableString("\u25CF  " + value);
         text.setSpan(new ForegroundColorSpan(dot), 0, 1, 0);
-        status.setText(text);
+        text.setSpan(new LeadingMarginSpan.Standard(0, Math.round(view.getPaint().measureText(text, 0, 3))), 0, text.length(), 0);
+        view.setText(text);
     }
 
     private void setTileBackground(View tile, boolean first, boolean last) {

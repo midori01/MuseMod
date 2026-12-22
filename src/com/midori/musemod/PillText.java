@@ -7,10 +7,13 @@ import java.lang.reflect.Proxy;
 
 final class PillText {
     private static Field status, resource, text;
+    private static ComposePref hideName, hideActivity;
 
     static void install(ClassLoader loader) {
-        try {
+        Hooks.install(SettingsActivity.KEY_HIDE_NAME, "pillText", () -> {
             Hooks.require("pillText");
+            hideName = new ComposePref("pillText", loader, () -> MainHook.pref(SettingsActivity.KEY_HIDE_NAME, false));
+            hideActivity = new ComposePref("pillText", loader, () -> MainHook.pref(SettingsActivity.KEY_HIDE_ACTIVITY, false));
             Constructor<?> host = Hooks.constructor("pillText");
             Constructor<?> title = Hooks.constructor("pillTitle");
             Method rows = Hooks.method("pillRows");
@@ -30,28 +33,26 @@ final class PillText {
                         if (m.getName().equals("equals")) return proxy == args[0];
                         Object original = m.invoke(hidden, args);
                         if (!m.equals(value) || Boolean.TRUE.equals(original)
-                            || !MainHook.pref(SettingsActivity.KEY_HIDE_NAME, false)) return original;
+                            || !(boolean) hideName.value()) return original;
                         Object current = value.invoke(header);
                         return (resource.get(current) == null && text.get(current) == null) || hideActivity(current);
                     });
                 }
             });
             Hooks.hook(title, new Hooks.Callback() {
-                protected void before(Hooks.Param param) {
-                    if (MainHook.pref(SettingsActivity.KEY_HIDE_NAME, false)) param.args[4] = "";
+                protected void before(Hooks.Param param) throws ReflectiveOperationException {
+                    if ((boolean) hideName.value()) param.args[4] = "";
                 }
             });
             Hooks.hook(rows, new Hooks.Callback() {
-                protected void before(Hooks.Param param) throws IllegalAccessException {
+                protected void before(Hooks.Param param) throws ReflectiveOperationException {
                     if (param.args[1] != null && hideActivity(state.get(param.thisObject))) param.args[1] = null;
                 }
             });
-        } catch (Throwable t) {
-            Hooks.log(MainHook.TAG + ": pill text unavailable: " + t);
-        }
+        });
     }
 
-    private static boolean hideActivity(Object model) throws IllegalAccessException {
+    private static boolean hideActivity(Object model) throws ReflectiveOperationException {
         switch (((Enum<?>) status.get(model)).name()) {
             case "IDLE":
             case "CONNECTING":
@@ -62,7 +63,7 @@ final class PillText {
             case "MAKING_SOMETHING":
             case "TYPING":
             case "RESETTING":
-                return MainHook.pref(SettingsActivity.KEY_HIDE_ACTIVITY, false);
+                return (boolean) hideActivity.value();
             default:
                 return false;
         }
