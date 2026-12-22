@@ -1,5 +1,6 @@
 package com.midori.musemod;
 
+import android.app.Activity;
 import android.content.pm.ApplicationInfo;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -11,6 +12,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.util.Properties;
 
@@ -33,6 +35,10 @@ public class MainHook extends XposedModule {
         }
     }
 
+    static long prefTime(String key) {
+        return prefs == null ? 0 : prefs.getLong(key, 0);
+    }
+
     @Override
     public void onPackageReady(PackageReadyParam param) {
         if (!TARGET_PKG.equals(param.getPackageName())) return;
@@ -45,10 +51,23 @@ public class MainHook extends XposedModule {
             Hooks.log(TAG + ": target lookup failed: " + t);
         }
         hookCallAudio();
+        try {
+            String apk = getModuleApplicationInfo().sourceDir;
+            Hooks.hook(Activity.class.getDeclaredMethod("onResume"), new Hooks.Callback() {
+                @Override
+                protected void after(Hooks.Param param) {
+                    Updates.onResume(((Activity) param.thisObject).getApplicationContext(), apk);
+                }
+            });
+        } catch (Throwable t) {
+            Hooks.log(TAG + ": update notifications unavailable: " + t);
+        }
         if (Hooks.targets == null) return;
         hookWidget();
         hookAskBarAvatarCircle(classLoader);
         UsageIndicator.install(classLoader);
+        Upsell.install(classLoader);
+        hookCallButton(classLoader);
         AvatarChromaKey.install(classLoader);
     }
 
@@ -57,7 +76,7 @@ public class MainHook extends XposedModule {
         String version = null;
         try {
             Field code = ApplicationInfo.class.getField("longVersionCode");
-            version = code.getLong(app) + "-" + code.getLong(module);
+            version = "7-" + code.getLong(app) + "-" + code.getLong(module);
             try (InputStream in = Files.newInputStream(file.toPath())) {
                 Properties cached = new Properties();
                 cached.load(in);
@@ -114,6 +133,30 @@ public class MainHook extends XposedModule {
             Hooks.log(TAG + ": hooked widget avatar");
         } catch (Throwable t) {
             Hooks.log(TAG + ": failed to hook widget avatar: " + t);
+        }
+    }
+
+    private static void hookCallButton(ClassLoader loader) {
+        try {
+            Hooks.require("callButton");
+            Method provider = Hooks.method("callButton");
+            Method busy = Hooks.method("callBusy");
+            Field click = Hooks.findField(provider.getReturnType(), Hooks.targets.getProperty("callClick"));
+            Field holder = Hooks.findField(Hooks.findClass(Hooks.targets.getProperty("callCallback"), loader),
+                Hooks.targets.getProperty("callHolder"));
+            Hooks.hook(provider, new Hooks.Callback() {
+                @Override
+                protected void after(Hooks.Param param) throws ReflectiveOperationException {
+                    Object action = param.getResult();
+                    if (action == null || !pref(SettingsActivity.KEY_HIDE_CALL, false)) return;
+                    Object callback = click.get(action);
+                    if (!holder.getDeclaringClass().isInstance(callback)) return;
+                    Object state = holder.get(callback);
+                    if (busy.getDeclaringClass().isInstance(state) && !(boolean) busy.invoke(state)) param.setResult(null);
+                }
+            });
+        } catch (Throwable t) {
+            Hooks.log(TAG + ": hide call button unavailable: " + t);
         }
     }
 

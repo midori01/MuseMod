@@ -12,12 +12,25 @@ so its home screen widgets show a box or a circle behind the character. The
 module removes that background from the avatar bitmap with feathered edges, and
 draws the ask bar widget's avatar without the button colored circle behind it.
 
-**Usage indicator** (off by default). Shows a small `Week 100% · Extra 1%`
-label above the avatar in chats: the plan usage and the extra token usage that
-Muse lists in Settings. It reads Muse's own subscription data, refreshes it at
-most once a minute while a chat is open, and follows the light and dark themes.
-A value turns amber from 90% and red at 100%. Tapping the label opens Muse's
-usage sheet.
+**Usage indicator** (off by default). Shows a small label above the chat
+avatar: a pie with the weekly usage and a star with the extra tokens used, such
+as `34% · ✦ 1%`. **Show remaining** switches to a battery and what is left.
+**Extra tokens as count** shows the extra tokens as a number, such as `29.75B`.
+If Muse provides no readable count, the label shows the percentage. Colors turn amber at 90% used
+and red at 100%. **Reset countdown** shows the time until the weekly reset
+when available. Tap the label to open Muse's usage sheet or long-press to
+switch between used and remaining until you change **Show remaining**.
+
+**Hide upsell** (off by default). Hides the gift and Upgrade buttons and the
+upgrade banners in chats and the side panel. The subscription page stays as
+it is.
+
+**Hide call button** (off by default). Hides the phone button and its tooltip
+in the chat header while idle. Call controls stay available during a call.
+
+**Update notifications** (on by default). When Muse opens with notification
+permission, it checks GitHub for a new MuseMod release at most once every
+12 hours. Tap the notification to open the release page.
 
 **Transparent avatar video** (off by default). The avatar in chats and in the
 assistant overlay is an H.264 idle video without an alpha channel, on a solid
@@ -25,8 +38,8 @@ black (dark theme) or white (light theme) disc. The module keys that color out
 of the avatar layer with a GPU shader, so whatever is behind shows through
 around the character. Muse normally moves a resting avatar to a SurfaceView
 behind the window, which no shader can reach, so the option keeps it on its
-TextureView. It costs extra GPU while the avatar is on screen and takes effect
-after Muse restarts.
+TextureView. It costs extra GPU while the avatar is on screen and turning
+it on takes effect after Muse restarts.
 
 The same option keys the white backdrop of the avatar during a call.
 
@@ -37,10 +50,10 @@ Call volume then follows the media volume. It applies to calls started after
 the change.
 
 The options live in the MuseMod app, which opens from the launcher or from
-LSPosed. It also has a **Force stop Muse** shortcut (root required) to restart
-Muse after installing or updating the module. Its header shows whether the
-module is active in LSPosed and links to the latest GitHub release when one is
-newer than the installed version.
+LSPosed. Its header shows whether the module is active in LSPosed and links to
+the latest GitHub release when one is newer than the installed version. When
+Muse still runs an older module or needs a restart for a change, the header says
+so and highlights **Force stop Muse** (root required).
 
 ## Install
 

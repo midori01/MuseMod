@@ -1,14 +1,20 @@
 package com.midori.musemod;
 
+import android.animation.LayoutTransition;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.content.res.TypedArray;
 import android.graphics.Insets;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.text.SpannableString;
 import android.text.style.ForegroundColorSpan;
@@ -17,6 +23,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -26,8 +34,6 @@ import android.widget.Toast;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,6 +43,7 @@ import java.util.stream.Collectors;
 
 import org.json.JSONObject;
 
+import io.github.libxposed.service.HookedTarget;
 import io.github.libxposed.service.XposedService;
 import io.github.libxposed.service.XposedServiceHelper;
 
@@ -44,16 +51,24 @@ public class SettingsActivity extends Activity {
     static final String PREFS = "settings";
     static final String KEY_TRANSPARENT_WIDGETS = "transparent_widgets";
     static final String KEY_USAGE_INDICATOR = "usage_indicator";
+    static final String KEY_USAGE_REMAINING = "usage_remaining";
+    static final String KEY_REMAINING_SET = "usage_remaining_set";
+    static final String KEY_USAGE_RESET = "usage_reset";
+    static final String KEY_UPDATE_IN_MUSE = "update_in_muse";
+    static final String KEY_USAGE_TOKENS = "usage_tokens";
     static final String KEY_AVATAR_CHROMA_KEY = "avatar_chroma_key";
     static final String KEY_RECORDABLE_CALLS = "recordable_calls";
+    static final String KEY_HIDE_UPSELL = "hide_upsell";
+    static final String KEY_HIDE_CALL = "hide_call_button";
 
     private static final String KEY_MIGRATED = "migrated";
     private static final String REPO = "https://github.com/midori01/MuseMod";
-    private static final String LATEST_RELEASE = "https://api.github.com/repos/midori01/MuseMod/releases/latest";
 
     private final List<Runnable> binders = new ArrayList<>();
     private SharedPreferences prefs;
-    private TextView status;
+    private TextView status, stop;
+    private XposedService service;
+    private String framework;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -61,10 +76,11 @@ public class SettingsActivity extends Activity {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         XposedServiceHelper.registerListener(new XposedServiceHelper.OnServiceListener() {
             @Override
-            public void onServiceBind(XposedService service) {
-                String framework = getString(R.string.status_active, service.getFrameworkName(), service.getFrameworkVersion(), service.getApiVersion());
-                runOnUiThread(() -> setStatus(framework, 0xFF34A853));
-                new Thread(() -> load(service.getRemotePreferences(PREFS))).start();
+            public void onServiceBind(XposedService bound) {
+                service = bound;
+                framework = getString(R.string.status_active, bound.getFrameworkName(), bound.getFrameworkVersion(), bound.getApiVersion());
+                checkRestart(null);
+                new Thread(() -> load(bound.getRemotePreferences(PREFS))).start();
             }
 
             @Override
@@ -74,27 +90,51 @@ public class SettingsActivity extends Activity {
 
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(20), dp(24), dp(20), dp(24));
+        content.setPadding(dp(16), dp(20), dp(16), dp(28));
         content.addView(header());
 
-        content.addView(toggleCard(KEY_TRANSPARENT_WIDGETS, true, R.string.transparent_widgets_title, R.string.transparent_widgets_summary));
-        LinearLayout indicator = toggleCard(KEY_USAGE_INDICATOR, false, R.string.usage_indicator_title, R.string.usage_indicator_summary);
-        ((LinearLayout.LayoutParams) indicator.getLayoutParams()).topMargin = dp(12);
-        content.addView(indicator);
-        LinearLayout chroma = toggleCard(KEY_AVATAR_CHROMA_KEY, false, R.string.avatar_chroma_key_title, R.string.avatar_chroma_key_summary);
-        ((LinearLayout.LayoutParams) chroma.getLayoutParams()).topMargin = dp(12);
-        content.addView(chroma);
-        LinearLayout calls = toggleCard(KEY_RECORDABLE_CALLS, false, R.string.recordable_calls_title, R.string.recordable_calls_summary);
-        ((LinearLayout.LayoutParams) calls.getLayoutParams()).topMargin = dp(12);
-        content.addView(calls);
+        content.addView(sectionTitle(R.string.section_appearance));
+        content.addView(toggleTile(KEY_TRANSPARENT_WIDGETS, true, R.drawable.ic_widgets,
+            R.string.transparent_widgets_title, R.string.transparent_widgets_summary, false, true, false, null));
+        content.addView(toggleTile(KEY_AVATAR_CHROMA_KEY, false, R.drawable.ic_auto_awesome,
+            R.string.avatar_chroma_key_title, R.string.avatar_chroma_key_summary, false, false, false, null));
+        content.addView(toggleTile(KEY_HIDE_UPSELL, false, R.drawable.ic_visibility_off,
+            R.string.hide_upsell_title, R.string.hide_upsell_summary, false, false, false, null));
+        content.addView(toggleTile(KEY_HIDE_CALL, false, R.drawable.ic_phone_disabled,
+            R.string.hide_call_title, R.string.hide_call_summary, false, false, true, null));
 
-        LinearLayout stop = card(R.string.force_stop_title, R.string.force_stop_summary);
-        ((LinearLayout.LayoutParams) stop.getLayoutParams()).topMargin = dp(12);
-        stop.setOnClickListener(v -> forceStopMuse());
-        content.addView(stop);
+        content.addView(sectionTitle(R.string.section_usage));
+        LinearLayout options = new LinearLayout(this);
+        options.setOrientation(LinearLayout.VERTICAL);
+        options.setVisibility(View.GONE);
+        options.addView(toggleTile(KEY_USAGE_REMAINING, false, 0,
+            R.string.usage_remaining_title, R.string.usage_remaining_summary, true, false, false, null));
+        options.addView(toggleTile(KEY_USAGE_TOKENS, false, 0,
+            R.string.usage_tokens_title, R.string.usage_tokens_summary, true, false, false, null));
+        options.addView(toggleTile(KEY_USAGE_RESET, false, 0,
+            R.string.usage_reset_title, R.string.usage_reset_summary, true, false, true, null));
+        LinearLayout usageGroup = new LinearLayout(this);
+        usageGroup.setOrientation(LinearLayout.VERTICAL);
+        usageGroup.addView(toggleTile(KEY_USAGE_INDICATOR, false, R.drawable.ic_data_usage,
+            R.string.usage_indicator_title, R.string.usage_indicator_summary, false, true, true, options));
+        usageGroup.addView(options);
+        LayoutTransition transition = new LayoutTransition();
+        transition.setDuration(150);
+        transition.setStartDelay(LayoutTransition.APPEARING, 0);
+        transition.setAnimateParentHierarchy(false);
+        usageGroup.setLayoutTransition(transition);
+        content.addView(usageGroup);
+
+        content.addView(sectionTitle(R.string.section_calls));
+        content.addView(toggleTile(KEY_RECORDABLE_CALLS, false, R.drawable.ic_call,
+            R.string.recordable_calls_title, R.string.recordable_calls_summary, false, true, true, null));
+
+        content.addView(sectionTitle(R.string.section_updates));
+        content.addView(toggleTile(KEY_UPDATE_IN_MUSE, true, R.drawable.ic_system_update,
+            R.string.update_in_muse_title, R.string.update_in_muse_summary, false, true, true, null));
 
         TextView note = text(getString(R.string.settings_note), 13, android.R.attr.textColorSecondary);
-        note.setPadding(dp(4), dp(16), dp(4), 0);
+        note.setPadding(dp(20), dp(20), dp(20), 0);
         content.addView(note);
 
         ScrollView scroll = new ScrollView(this);
@@ -105,31 +145,65 @@ public class SettingsActivity extends Activity {
             return WindowInsets.CONSUMED;
         });
         setContentView(scroll);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !isDark()) {
+            int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            getWindow().getInsetsController().setSystemBarsAppearance(light, light);
+        }
+    }
+
+    private TextView sectionTitle(int titleRes) {
+        TextView view = new TextView(this);
+        view.setText(titleRes);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setTextColor(accentColor());
+        view.setPadding(dp(20), dp(24), dp(20), dp(8));
+        return view;
     }
 
     // Toggles stay disabled until the framework service hands over the
     // remote preferences the hooks read.
-    private LinearLayout toggleCard(String key, boolean def, int title, int summary) {
-        LinearLayout card = card(title, summary);
+    private LinearLayout toggleTile(String key, boolean def, int iconRes, int title, int summary,
+                                    boolean sub, boolean first, boolean last, View options) {
+        LinearLayout row = row(iconRes, title, summary, sub);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        if (!first) lp.topMargin = dp(2);
+        row.setLayoutParams(lp);
+        setTileBackground(row, first, last);
         Switch toggle = new Switch(this);
+        if (sub) {
+            toggle.setScaleX(0.85f);
+            toggle.setScaleY(0.85f);
+        }
         toggle.setChecked(def);
         toggle.setEnabled(false);
         binders.add(() -> {
-            toggle.setChecked(prefs.getBoolean(key, def));
+            boolean checked = prefs.getBoolean(key, def);
+            toggle.setChecked(checked);
             toggle.setEnabled(true);
-            toggle.setOnCheckedChangeListener((v, checked) -> prefs.edit().putBoolean(key, checked).apply());
-            card.setOnClickListener(v -> toggle.toggle());
+            if (options != null) {
+                options.setVisibility(checked ? View.VISIBLE : View.GONE);
+                setTileBackground(row, true, !checked);
+            }
+            toggle.setOnCheckedChangeListener((v, isChecked) -> {
+                SharedPreferences.Editor editor = prefs.edit().putBoolean(key, isChecked);
+                if (key.equals(KEY_USAGE_REMAINING)) editor.putLong(KEY_REMAINING_SET, System.currentTimeMillis());
+                editor.apply();
+                if (key.equals(KEY_AVATAR_CHROMA_KEY)) checkRestart(isChecked);
+                if (options != null) {
+                    options.setVisibility(isChecked ? View.VISIBLE : View.GONE);
+                    setTileBackground(row, true, !isChecked);
+                }
+            });
+            row.setOnClickListener(v -> toggle.toggle());
         });
-        card.addView(toggle);
-        return card;
-    }
-
-    private LinearLayout card(int title, int summary) {
-        return card(getString(title), getString(summary));
+        row.addView(toggle);
+        return row;
     }
 
     private LinearLayout header() {
-        int accent = attrColor(android.R.attr.colorAccent);
+        int accent = accentColor();
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setPadding(dp(20), dp(20), dp(20), dp(18));
@@ -137,7 +211,6 @@ public class SettingsActivity extends Activity {
         bg.setCornerRadius(dp(28));
         header.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(20);
         header.setLayoutParams(lp);
 
         LinearLayout top = new LinearLayout(this);
@@ -167,8 +240,15 @@ public class SettingsActivity extends Activity {
         checkUpdate(update);
 
         status = text("", 13, android.R.attr.textColorSecondary);
-        status.setPadding(dp(4), dp(14), 0, 0);
-        header.addView(status);
+        stop = chip(getString(R.string.force_stop));
+        stop.setOnClickListener(v -> forceStopMuse());
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        bottom.setPadding(dp(4), dp(12), 0, 0);
+        bottom.addView(status, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        ((LinearLayout.LayoutParams) stop.getLayoutParams()).rightMargin = 0;
+        bottom.addView(stop);
+        header.addView(bottom);
         setStatus(getString(R.string.status_inactive), attrColor(android.R.attr.textColorSecondary));
         return header;
     }
@@ -176,11 +256,53 @@ public class SettingsActivity extends Activity {
     private TextView chip(CharSequence value) {
         TextView view = text(value, 13, android.R.attr.textColorPrimary);
         view.setPadding(dp(12), dp(6), dp(12), dp(6));
-        view.setBackground(round(alpha(attrColor(android.R.attr.textColorPrimary), 0x1A), dp(16)));
+        highlight(view, false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = dp(8);
         view.setLayoutParams(lp);
         return view;
+    }
+
+    private void highlight(TextView chip, boolean on) {
+        int primary = attrColor(android.R.attr.textColorPrimary);
+        chip.setTextColor(on ? onAccentColor() : primary);
+        chip.setBackground(round(on ? accentColor() : alpha(primary, 0x1A), dp(16)));
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (service != null) checkRestart(null);
+    }
+
+    // Muse needs a restart when it still runs an older module, or when the
+    // avatar option was turned on after its process started.
+    private void checkRestart(Boolean avatar) {
+        new Thread(() -> {
+            boolean stale = false;
+            int pid = 0;
+            try {
+                for (HookedTarget target : service.getRunningTargets()) {
+                    if (target.getProcessName().equals(MainHook.TARGET_PKG)) pid = target.getPid();
+                    stale |= target.getState() == HookedTarget.State.STALE;
+                }
+            } catch (Throwable ignored) {
+            }
+            int muse = pid;
+            boolean old = stale;
+            runOnUiThread(() -> {
+                SharedPreferences state = getPreferences(MODE_PRIVATE);
+                int changed = state.getInt("avatar_pid", 0);
+                if (avatar != null && muse != 0) {
+                    int now = avatar ? muse : -muse;
+                    changed = changed == -now ? 0 : now;
+                    state.edit().putInt("avatar_pid", changed).apply();
+                }
+                boolean restart = old || muse != 0 && changed == muse;
+                highlight(stop, restart);
+                setStatus(restart ? getString(R.string.status_restart) : framework, restart ? 0xFFF9AB00 : 0xFF34A853);
+            });
+        }).start();
     }
 
     private void setStatus(String value, int dot) {
@@ -189,20 +311,51 @@ public class SettingsActivity extends Activity {
         status.setText(text);
     }
 
-    private LinearLayout card(CharSequence title, CharSequence summary) {
-        LinearLayout card = new LinearLayout(this);
-        card.setLayoutParams(new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(20), dp(18), dp(16), dp(18));
-        card.setBackground(round(attrColor(android.R.attr.colorBackgroundFloating), dp(24)));
+    private void setTileBackground(View tile, boolean first, boolean last) {
+        float top = dp(first ? 24 : 6);
+        float bottom = dp(last ? 24 : 6);
+        float[] radii = {top, top, top, top, bottom, bottom, bottom, bottom};
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(attrColor(android.R.attr.colorBackgroundFloating));
+        bg.setCornerRadii(radii);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(0xFFFFFFFF);
+        mask.setCornerRadii(radii);
+        tile.setBackground(new RippleDrawable(
+            ColorStateList.valueOf(attrColor(android.R.attr.colorControlHighlight)), bg, mask));
+    }
+
+    private LinearLayout row(int iconRes, int title, int summary, boolean sub) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(sub ? dp(76) : dp(20), dp(sub ? 14 : 16), dp(20), dp(sub ? 14 : 16));
+        if (!sub && iconRes != 0) {
+            int accent = accentColor();
+            FrameLayout badge = new FrameLayout(this);
+            badge.setBackground(round(alpha(accent, 0x29), dp(20)));
+            ImageView icon = new ImageView(this);
+            Drawable drawable = getDrawable(iconRes);
+            if (drawable != null) {
+                drawable = drawable.mutate();
+                drawable.setTint(accent);
+                icon.setImageDrawable(drawable);
+            }
+            badge.addView(icon, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+            LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+            badgeLp.rightMargin = dp(16);
+            row.addView(badge, badgeLp);
+        }
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
-        labels.addView(text(title, 18, android.R.attr.textColorPrimary));
-        TextView text = text(summary, 14, android.R.attr.textColorSecondary);
-        text.setPadding(0, dp(2), dp(12), 0);
-        labels.addView(text);
-        card.addView(labels, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        return card;
+        labels.addView(text(getString(title), sub ? 15 : 16, android.R.attr.textColorPrimary));
+        TextView desc = text(getString(summary), sub ? 13 : 14, android.R.attr.textColorSecondary);
+        desc.setPadding(0, dp(2), 0, 0);
+        desc.setLineSpacing(dp(2), 1f);
+        labels.addView(desc);
+        LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        labelLp.rightMargin = dp(12);
+        row.addView(labels, labelLp);
+        return row;
     }
 
     private void forceStopMuse() {
@@ -216,6 +369,10 @@ public class SettingsActivity extends Activity {
             }
             int message = result;
             runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show());
+            // LSPosed drops the old process a moment later.
+            stop.postDelayed(() -> {
+                if (service != null) checkRestart(null);
+            }, 1000);
         }).start();
     }
 
@@ -256,6 +413,24 @@ public class SettingsActivity extends Activity {
         return view;
     }
 
+    private boolean isDark() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private int accentColor() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return getColor(isDark() ? android.R.color.system_accent1_200 : android.R.color.system_accent1_600);
+        }
+        return attrColor(android.R.attr.colorAccent);
+    }
+
+    private int onAccentColor() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            return getColor(isDark() ? android.R.color.system_accent1_800 : android.R.color.system_neutral1_0);
+        }
+        return attrColor(android.R.attr.colorBackground);
+    }
+
     private int attrColor(int attr) {
         TypedArray a = obtainStyledAttributes(new int[] {attr});
         int color = a.getColor(0, 0);
@@ -266,25 +441,17 @@ public class SettingsActivity extends Activity {
     private void checkUpdate(TextView chip) {
         new Thread(() -> {
             try {
-                HttpURLConnection conn = (HttpURLConnection) new URL(LATEST_RELEASE).openConnection();
-                conn.setConnectTimeout(10000);
-                conn.setReadTimeout(10000);
-                conn.setRequestProperty("Accept", "application/vnd.github+json");
-                JSONObject release;
-                try (BufferedReader in = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                    release = new JSONObject(in.lines().collect(Collectors.joining()));
-                }
+                JSONObject release = Updates.latest();
                 String tag = release.getString("tag_name");
                 String url = release.getString("html_url");
-                boolean newer = newer(tag.replaceFirst("^v", ""), versionName());
+                boolean newer = Updates.newer(tag.replaceFirst("^v", ""), versionName());
                 runOnUiThread(() -> {
                     if (!newer) {
                         chip.setText(R.string.update_latest);
                         return;
                     }
                     chip.setText(getString(R.string.update_available, tag));
-                    chip.setTextColor(attrColor(android.R.attr.colorBackground));
-                    chip.setBackground(round(attrColor(android.R.attr.colorAccent), dp(16)));
+                    highlight(chip, true);
                     chip.setOnClickListener(v -> open(url));
                 });
             } catch (Exception e) {
@@ -306,16 +473,6 @@ public class SettingsActivity extends Activity {
 
     private static int alpha(int color, int alpha) {
         return (color & 0xFFFFFF) | (alpha << 24);
-    }
-
-    private static boolean newer(String latest, String current) {
-        String[] a = latest.split("\\."), b = current.split("\\.");
-        for (int i = 0; i < Math.max(a.length, b.length); i++) {
-            int x = i < a.length ? Integer.parseInt(a[i]) : 0;
-            int y = i < b.length ? Integer.parseInt(b[i]) : 0;
-            if (x != y) return x > y;
-        }
-        return false;
     }
 
     private String versionName() {

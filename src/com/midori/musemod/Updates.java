@@ -1,0 +1,97 @@
+package com.midori.musemod;
+
+import android.Manifest;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.InputStreamReader;
+import java.io.RandomAccessFile;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.channels.FileLock;
+import java.nio.charset.StandardCharsets;
+import java.util.stream.Collectors;
+
+import org.json.JSONObject;
+
+final class Updates {
+    private static final String CHANNEL = "musemod_updates";
+    private static final String LATEST = "https://api.github.com/repos/midori01/MuseMod/releases/latest";
+    private static final long INTERVAL = 12 * 60 * 60 * 1000L;
+    private static final long RETRY = 15 * 60 * 1000L;
+    private static volatile long nextCheck;
+
+    static JSONObject latest() throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(LATEST).openConnection();
+        conn.setConnectTimeout(5000);
+        conn.setReadTimeout(5000);
+        conn.setRequestProperty("Accept", "application/vnd.github+json");
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+            return new JSONObject(in.lines().collect(Collectors.joining()));
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    static boolean newer(String latest, String current) {
+        String[] a = latest.split("\\."), b = current.split("\\.");
+        for (int i = 0; i < Math.max(a.length, b.length); i++) {
+            int x = i < a.length ? Integer.parseInt(a[i]) : 0;
+            int y = i < b.length ? Integer.parseInt(b[i]) : 0;
+            if (x != y) return x > y;
+        }
+        return false;
+    }
+
+    static void onResume(Context context, String apk) {
+        if (!MainHook.pref(SettingsActivity.KEY_UPDATE_IN_MUSE, true) || System.currentTimeMillis() < nextCheck) return;
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED) return;
+        new Thread(() -> {
+            try (RandomAccessFile state = new RandomAccessFile(new File(context.getFilesDir(), "musemod-update"), "rw");
+                 FileLock lock = state.getChannel().tryLock()) {
+                if (lock == null) return;
+                long now = System.currentTimeMillis();
+                if (state.length() >= 8) {
+                    nextCheck = state.readLong() + INTERVAL;
+                    if (now < nextCheck) return;
+                }
+                nextCheck = now + RETRY;
+                String lastTag = state.length() > 8 ? state.readUTF() : "";
+                String installed = context.getPackageManager().getPackageArchiveInfo(apk, 0).versionName;
+                JSONObject release = latest();
+                state.seek(0);
+                state.writeLong(now);
+                nextCheck = now + INTERVAL;
+                String tag = release.getString("tag_name");
+                String version = tag.replaceFirst("^v", "");
+                if (tag.equals(lastTag) || !newer(version, installed) || !MainHook.pref(SettingsActivity.KEY_UPDATE_IN_MUSE, true)) return;
+
+                NotificationManager manager = context.getSystemService(NotificationManager.class);
+                manager.createNotificationChannel(new NotificationChannel(CHANNEL, "MuseMod updates", NotificationManager.IMPORTANCE_DEFAULT));
+                Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(release.getString("html_url")));
+                PendingIntent tap = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE);
+                manager.notify(CHANNEL, 1, new Notification.Builder(context, CHANNEL)
+                    .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                    .setContentTitle("MuseMod " + version + " is available")
+                    .setContentText("Tap to open the release page.")
+                    .setContentIntent(tap)
+                    .setAutoCancel(true)
+                    .build());
+                state.seek(8);
+                state.writeUTF(tag);
+                state.setLength(state.getFilePointer());
+            } catch (Exception ignored) {
+            }
+        }).start();
+    }
+}

@@ -1,24 +1,39 @@
 package com.midori.musemod;
 
 import android.app.Activity;
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.ReplacementSpan;
 import android.text.style.TypefaceSpan;
 import android.util.TypedValue;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
+import org.json.JSONObject;
+
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -26,11 +41,18 @@ final class UsageIndicator {
     private static final String ACTIVITY = "com.facebook.aura.main.AuraMainActivity";
     private static final String SUBSCRIPTION_PAGE = "com.facebook.aura.navigation.key.AuraSubscriptionPage";
     private static final Pattern RECT = Pattern.compile("fromLTRB\\((-?[\\d.]+), (-?[\\d.]+), (-?[\\d.]+), (-?[\\d.]+)\\)");
+    private static final Pattern TOKENS = Pattern.compile(
+        "[(\uFF08][^)\uFF09\\d]*([0-9]+(?:[.,][0-9]+)*)[\\s\\p{Zs}]*([a-zA-Z]+\\.?|[\u4e07\u842c\u5104\u4ebf\u5146])?[^)\uFF09]*[)\uFF09]");
     private static final long REFRESH_INTERVAL_MS = 60_000;
 
     private static ClassLoader loader;
     private static Method current, navigate, instance, refresh, subscription, getValue;
-    private static Field weekField, extraField;
+    private static Field weekField, extraField, tokenField, balanceField;
+    private static SharedPreferences local;
+    private static volatile long resetsAt, topupTotal;
+    private static long checkedReset;
+    private static long nextResetCheck;
+    private static String reset, shownReset;
     private static Object avatarBounds;
     private static float[] avatar;
     private static WeakReference<Object> navigator = new WeakReference<>(null);
@@ -39,9 +61,17 @@ final class UsageIndicator {
     private static Object repositorySession;
     private static long refreshedAt;
     private static TextView label;
-    private static CharSequence shownText;
+    private static Integer shownWeek, shownExtra;
+    private static String shownLabel;
+    private static long shownBalance, shownTotal;
+    private static boolean shownRemaining;
     private static Boolean shownDark;
     private static boolean failed;
+
+    private static Field optionalField(String key) throws NoSuchFieldException {
+        String name = Hooks.targets.getProperty(key);
+        return name == null ? null : Hooks.findField(subscription.getReturnType(), name);
+    }
 
     static void install(ClassLoader classLoader) {
         loader = classLoader;
@@ -54,6 +84,8 @@ final class UsageIndicator {
             subscription = Hooks.method("details");
             weekField = Hooks.findField(subscription.getReturnType(), Hooks.targets.getProperty("week"));
             extraField = Hooks.findField(subscription.getReturnType(), Hooks.targets.getProperty("extra"));
+            tokenField = optionalField("tokenLabel");
+            balanceField = optionalField("balance");
             int sessionIndex = Integer.parseInt(Hooks.targets.getProperty("sessionIndex"));
             int metricsIndex = Integer.parseInt(Hooks.targets.getProperty("statusPillMetricsIndex"));
             Field bounds = Hooks.findField(Hooks.findClass(Hooks.targets.getProperty("statusPillMetrics"), loader),
@@ -86,9 +118,37 @@ final class UsageIndicator {
                     if (ACTIVITY.equals(activity.getClass().getName())) attach(activity);
                 }
             });
+            hookReset();
             Hooks.log(MainHook.TAG + ": usage indicator hooks installed");
         } catch (Throwable t) {
             Hooks.log(MainHook.TAG + ": usage indicator unavailable: " + t);
+        }
+    }
+
+    private static void hookReset() {
+        try {
+            Hooks.require("reset");
+            Class<?> viewer = Hooks.findClass(Hooks.targets.getProperty("viewerSerializer"), loader);
+            Class<?> change = Hooks.findClass(Hooks.targets.getProperty("changeSerializer"), loader);
+            Hooks.hook(Hooks.method("decode"), new Hooks.Callback() {
+                @Override
+                protected void after(Hooks.Param param) {
+                    Object strategy = param.args[1];
+                    boolean nested = change.isInstance(strategy);
+                    if (!nested && !viewer.isInstance(strategy)) return;
+                    try {
+                        JSONObject json = new JSONObject((String) param.args[0]);
+                        if (nested) json = json.optJSONObject("subscription");
+                        JSONObject usage = json == null ? null : json.optJSONObject("usage");
+                        resetsAt = usage == null ? 0 : usage.optLong("resets_at");
+                        topupTotal = json == null ? 0 : json.optLong("topup_total");
+                    } catch (Throwable ignored) {
+                        resetsAt = topupTotal = 0;
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            Hooks.log(MainHook.TAG + ": reset countdown unavailable: " + t);
         }
     }
 
@@ -102,15 +162,21 @@ final class UsageIndicator {
         int h = dp(view, 10), v = dp(view, 3);
         view.setPadding(h, v, h, v);
         view.setVisibility(View.GONE);
-        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        local = activity.getSharedPreferences("musemod-usage", Context.MODE_PRIVATE);
         view.setOnClickListener(ignored -> openUsage());
+        view.setOnLongClickListener(pressed -> {
+            local.edit().putBoolean(SettingsActivity.KEY_USAGE_REMAINING, !shownRemaining)
+                .putLong(SettingsActivity.KEY_REMAINING_SET, System.currentTimeMillis()).apply();
+            pressed.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            update();
+            return true;
+        });
         decor.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         decor.getViewTreeObserver().addOnPreDrawListener(() -> {
             if (label == view) update();
             return true;
         });
         label = view;
-        shownText = null;
         shownDark = null;
     }
 
@@ -120,17 +186,44 @@ final class UsageIndicator {
         try {
             Object details = visible() && !((Activity) view.getContext()).isInPictureInPictureMode() ? details() : null;
             Integer week = details != null ? (Integer) weekField.get(details) : null;
-            if (week == null) {
+            Integer extra = details != null ? (Integer) extraField.get(details) : null;
+            if (week == null && extra == null) {
                 hide(view);
                 return;
             }
-            Integer extra = (Integer) extraField.get(details);
+            String key = SettingsActivity.KEY_USAGE_REMAINING;
+            boolean setting = MainHook.pref(key, false);
+            if (local.contains(key) && (local.getBoolean(key, setting) == setting
+                || local.getLong(SettingsActivity.KEY_REMAINING_SET, 0) < MainHook.prefTime(SettingsActivity.KEY_REMAINING_SET))) {
+                local.edit().clear().apply();
+            }
+            boolean remaining = local.getBoolean(key, setting);
+            long end = week != null && MainHook.pref(SettingsActivity.KEY_USAGE_RESET, false) ? resetsAt : 0;
+            if (end != checkedReset || SystemClock.uptimeMillis() >= nextResetCheck) {
+                long seconds = end - System.currentTimeMillis() / 1000;
+                reset = countdown(seconds);
+                checkedReset = end;
+                long delay = reset == null ? REFRESH_INTERVAL_MS : Math.min(REFRESH_INTERVAL_MS, seconds * 1000);
+                nextResetCheck = SystemClock.uptimeMillis() + delay;
+                if (reset != null) view.postInvalidateDelayed(delay);
+            }
+            String value = extra != null && tokenField != null && MainHook.pref(SettingsActivity.KEY_USAGE_TOKENS, false)
+                ? (String) tokenField.get(details) : null;
+            long balance = value != null && balanceField != null ? balanceField.getLong(details) : 0;
+            long total = topupTotal;
             boolean dark = (view.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-            CharSequence text = format(week, extra, dark);
-            if (!text.toString().equals(String.valueOf(shownText)) || !Boolean.valueOf(dark).equals(shownDark)) {
+            if (!Objects.equals(week, shownWeek) || !Objects.equals(extra, shownExtra) || remaining != shownRemaining
+                || balance != shownBalance || total != shownTotal || !Objects.equals(value, shownLabel)
+                || !Objects.equals(reset, shownReset) || !Boolean.valueOf(dark).equals(shownDark)) {
                 style(view, dark);
-                view.setText(text);
-                shownText = text;
+                render(view, week, extra, remaining, tokens(value, balance, total, remaining), dark);
+                shownWeek = week;
+                shownExtra = extra;
+                shownRemaining = remaining;
+                shownLabel = value;
+                shownBalance = balance;
+                shownTotal = total;
+                shownReset = reset;
                 shownDark = dark;
             }
             if (!position(view)) {
@@ -177,17 +270,201 @@ final class UsageIndicator {
         return subscription.invoke(repository);
     }
 
-    private static CharSequence format(int week, Integer extra, boolean dark) {
+    private static String countdown(long seconds) {
+        if (seconds <= 0) return null;
+        long minutes = Math.max(1, seconds / 60), hours = minutes / 60;
+        if (hours == 0) return minutes + "m";
+        if (hours < 24) return hours + "h" + (minutes % 60 == 0 ? "" : " " + minutes % 60 + "m");
+        return hours / 24 + "d" + (hours % 24 == 0 ? "" : " " + hours % 24 + "h");
+    }
+
+    // The balance is in credits; the label tells how many tokens a credit is worth.
+    private static String tokens(String label, long balance, long total, boolean remaining) {
+        if (label == null) return null;
+        Matcher match = TOKENS.matcher(label);
+        if (!match.find()) return null;
+        String number = match.group(1);
+        String suffix = match.group(2);
+        int power;
+        switch (suffix == null ? "" : suffix.toUpperCase(Locale.ROOT)) {
+            case "K": power = 3; break;
+            case "M": power = 6; break;
+            case "B": power = 9; break;
+            case "T":
+            case "\u5146": power = 12; break;
+            case "\u4e07":
+            case "\u842c": power = 4; break;
+            case "\u5104":
+            case "\u4ebf": power = 8; break;
+            case "":
+            case "TOKENS":
+            case "TOKEN": power = 0; break;
+            default: return null;
+        }
+        if (number.matches("[0-9]+,[0-9]{1,2}")) number = number.replace(',', '.');
+        else number = number.replace(",", "");
+        if (number.indexOf('.') != number.lastIndexOf('.')) number = number.replace(".", "");
+        try {
+            long count = new BigDecimal(number).movePointRight(power).longValueExact();
+            if (balance > 0) {
+                long multiplier = Math.round((double) count / balance);
+                if (multiplier >= 1 && multiplier <= Long.MAX_VALUE / balance) {
+                    long calibrated = balance * multiplier;
+                    if (Math.abs(calibrated - count) <= count / 20) {
+                        if (remaining) return formatTokens(calibrated);
+                        if (total >= balance) return formatTokens(Math.multiplyExact(total - balance, multiplier));
+                    }
+                }
+            }
+            return remaining ? formatTokens(count) : null;
+        } catch (ArithmeticException e) {
+            return null;
+        }
+    }
+
+    private static String formatTokens(long count) {
+        if (count < 1000) return Long.toString(count);
+        DecimalFormat format = new DecimalFormat("0.##", DecimalFormatSymbols.getInstance(Locale.ENGLISH));
+        format.setRoundingMode(RoundingMode.HALF_UP);
+        BigDecimal value = BigDecimal.valueOf(count, 3);
+        String units = "KMBT";
+        int unit = 0;
+        while (unit < units.length() - 1 && value.compareTo(new BigDecimal("999.995")) >= 0) {
+            value = value.movePointLeft(3);
+            unit++;
+        }
+        return format.format(value) + units.charAt(unit);
+    }
+
+    private static int percent(int used, boolean remaining) {
+        int value = Math.min(100, Math.max(0, used));
+        return remaining ? 100 - value : value;
+    }
+
+    private static void render(TextView view, Integer week, Integer extra, boolean remaining, String count, boolean dark) {
         int primary = dark ? 0xD9FFFFFF : 0xCC000000;
         int secondary = dark ? 0x8CFFFFFF : 0x80000000;
         SpannableStringBuilder text = new SpannableStringBuilder();
-        append(text, "Week ", secondary, false);
-        append(text, week + "%", level(week, primary, dark), true);
-        if (extra != null) {
-            append(text, "  \u00B7  Extra ", secondary, false);
-            append(text, extra + "%", level(extra, primary, dark), true);
+        String mode = remaining ? "% left" : "% used";
+        String description = "";
+        int used = week != null ? week : extra;
+        text.append('\uFFFC');
+        text.setSpan(new Gauge(remaining, percent(used, remaining), secondary, level(used, primary, dark)),
+            0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (week != null) {
+            int value = percent(week, remaining);
+            append(text, value + "%", level(week, primary, dark), true);
+            description = "Weekly limit " + value + mode;
+            if (reset != null) {
+                append(text, "  ", secondary, false);
+                icon(text, false, secondary);
+                append(text, reset, secondary, false);
+                description += ", resets in " + reset;
+            }
         }
-        return text;
+        if (extra != null) {
+            if (week != null) append(text, "  \u00B7  ", secondary, false);
+            icon(text, true, secondary);
+            int value = percent(extra, remaining);
+            append(text, count == null ? value + "%" : count, level(extra, primary, dark), true);
+            description += (week == null ? "" : ", ") + (count == null ? "extra tokens " + value + mode : count + " extra tokens " + (remaining ? "left" : "used"));
+        }
+        view.setText(text);
+        view.setContentDescription(description);
+    }
+
+    private static final class Gauge extends ReplacementSpan {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final boolean battery;
+        private final int percent, dim, color;
+
+        Gauge(boolean battery, int percent, int dim, int color) {
+            this.battery = battery;
+            this.percent = percent;
+            this.dim = dim;
+            this.color = color;
+        }
+
+        @Override
+        public int getSize(Paint textPaint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
+            return Math.round(textPaint.getTextSize() * (battery ? 16 : 10) / 11);
+        }
+
+        @Override
+        public void draw(Canvas canvas, CharSequence text, int start, int end, float x, int top, int y, int bottom, Paint textPaint) {
+            float u = textPaint.getTextSize() / 11;
+            canvas.save();
+            canvas.translate(x, y + (textPaint.ascent() + textPaint.descent()) / 2);
+            canvas.scale(u, u);
+            paint.setColor(dim);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1);
+            if (battery) {
+                canvas.drawRoundRect(0.5f, -2.5f, 11.5f, 2.5f, 2.5f, 2.5f, paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawRoundRect(12, -1, 13, 1, 0.5f, 0.5f, paint);
+                if (percent > 0) {
+                    paint.setColor(color);
+                    canvas.drawRoundRect(1.5f, -1.5f, 1.5f + 9f * percent / 100, 1.5f, 1.5f, 1.5f, paint);
+                }
+            } else {
+                canvas.drawCircle(3.5f, 0, 3, paint);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(color);
+                canvas.drawArc(1, -2.5f, 6, 2.5f, -90, percent * 3.6f, true, paint);
+            }
+            canvas.restore();
+        }
+    }
+
+    private static void icon(SpannableStringBuilder text, boolean star, int color) {
+        text.append('\uFFFC');
+        text.setSpan(new Icon(star, color), text.length() - 1, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    // A reset arrow, or a star for extra tokens.
+    private static final class Icon extends ReplacementSpan {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final boolean star;
+
+        Icon(boolean star, int color) {
+            this.star = star;
+            paint.setColor(color);
+            paint.setStrokeWidth(1);
+            if (star) {
+                path.moveTo(3.5f, -4);
+                path.quadTo(4.1f, -0.6f, 7.5f, 0);
+                path.quadTo(4.1f, 0.6f, 3.5f, 4);
+                path.quadTo(2.9f, 0.6f, -0.5f, 0);
+                path.quadTo(2.9f, -0.6f, 3.5f, -4);
+            } else {
+                path.moveTo(6.4f, -1.2f);
+                path.lineTo(5.7f, -4.1f);
+                path.lineTo(3.7f, -0.8f);
+            }
+            path.close();
+        }
+
+        @Override
+        public int getSize(Paint textPaint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
+            return Math.round(textPaint.getTextSize() * 9 / 11);
+        }
+
+        @Override
+        public void draw(Canvas canvas, CharSequence text, int start, int end, float x, int top, int y, int bottom, Paint textPaint) {
+            float u = textPaint.getTextSize() / 11;
+            canvas.save();
+            canvas.translate(x, y + (textPaint.ascent() + textPaint.descent()) / 2);
+            canvas.scale(u, u);
+            if (!star) {
+                paint.setStyle(Paint.Style.STROKE);
+                canvas.drawArc(0.5f, -3, 6.5f, 3, 10, 295, false, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawPath(path, paint);
+            canvas.restore();
+        }
     }
 
     private static int level(int percent, int normal, boolean dark) {
@@ -221,7 +498,7 @@ final class UsageIndicator {
     private static void style(TextView view, boolean dark) {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(view, 12));
-        bg.setColor(dark ? 0x14FFFFFF : 0x0D000000);
+        bg.setColor(dark ? 0xF0141414 : 0xF0F2F2F2);
         view.setBackground(bg);
     }
 

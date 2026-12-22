@@ -40,11 +40,23 @@ final class Targets {
             t.group("widget", t::widget);
             t.group("ask", t::ask);
             t.group("usage", t::usage);
+            t.group("reset", t::reset);
             t.group("graphics", t::graphics);
             t.group("pill", t::pill);
             t.group("rest", t::rest);
             t.group("call", t::call);
             t.group("takeover", t::takeover);
+            t.group("callButton", t::callButton);
+            t.group("gift", () -> t.header("gift", "hatch-invite-friends-button"));
+            t.group("plans", () -> t.header("plans", "hatch-subscription-upsell-button"));
+            t.group("usageCta", t::usageCta);
+            t.group("size", () -> t.method("size", t.find(MethodMatcher.create().name("<init>")
+                .paramTypes(FUNCTION, "float", "float", "float", "float", "boolean"))
+                .filter(m -> m.getInvokes().stream().allMatch(i -> i.getClassName().equals("java.lang.Object")))));
+            t.group("drawer", () -> t.leaf("drawer", "hatch-side-panel-upgrade-button", 0x6f7fe55b));
+            t.group("statusLink", t::statusLink);
+            t.group("banner", t::banner);
+            t.group("fallback", () -> t.leaf("fallback", "composer_fallback:", 0x2f7b1e1d));
             return t.result;
         }
     }
@@ -103,6 +115,17 @@ final class Targets {
         result.setProperty("color", color.getName());
     }
 
+    private void reset() {
+        String repo = "com.facebook.aura.subscription.repo.";
+        result.setProperty("viewerSerializer", named(repo + "ViewerSubscriptionResponseJson$$serializer").getName());
+        result.setProperty("changeSerializer", named(repo + "ViewerChangeResponseJson$$serializer").getName());
+        method("decode", named("com.facebook.aura.network.http.HatchHttpApi").getMethods().stream()
+            .filter(m -> m.getUsingStrings().contains(" decode failed"))
+            .flatMap(m -> m.getInvokes().stream())
+            .filter(m -> m.getParamCount() == 2 && m.getParamTypeNames().get(0).equals("java.lang.String")
+                && m.getReturnTypeName().equals("java.lang.Object")));
+    }
+
     private void usage() {
         ClassData root = one("root", dex.findClass(FindClass.create().matcher(ClassMatcher.create()
             .addField(FieldMatcher.create().name("$statusPillMetrics"))
@@ -149,11 +172,22 @@ final class Targets {
         MethodData init = one("details constructor", details.getReturnType().getMethods().stream()
             .filter(m -> m.getName().equals("<init>")));
         // Constructor stores monthly usage before purchased usage.
-        List<String> percents = fields(init).filter(f -> f.getClassName().equals(type)
-            && f.getTypeName().equals("java.lang.Integer")).map(FieldData::getName).collect(Collectors.toList());
+        List<FieldData> stored = fields(init).filter(f -> f.getClassName().equals(type)).collect(Collectors.toList());
+        List<FieldData> percents = stored.stream().filter(f -> f.getTypeName().equals("java.lang.Integer"))
+            .collect(Collectors.toList());
         if (percents.size() != 2) throw new IllegalStateException("usage percentages");
-        result.setProperty("week", percents.get(0));
-        result.setProperty("extra", percents.get(1));
+        result.setProperty("week", percents.get(0).getName());
+        result.setProperty("extra", percents.get(1).getName());
+        // The top-up label and value precede the only primitive long (balance).
+        List<FieldData> balances = stored.stream().filter(f -> f.getTypeName().equals("long")).collect(Collectors.toList());
+        if (balances.size() == 1) {
+            result.setProperty("balance", balances.get(0).getName());
+            int i = stored.indexOf(balances.get(0));
+            if (i >= 2 && stored.get(i - 2).getTypeName().equals("java.lang.String")
+                && stored.get(i - 1).getTypeName().equals("java.lang.String")) {
+                result.setProperty("tokenLabel", stored.get(i - 1).getName());
+            }
+        }
 
         String key = "com.facebook.aura.navigation.key.";
         named("com.facebook.aura.main.AuraMainActivity");
@@ -179,6 +213,88 @@ final class Targets {
             }
         }
         result.setProperty("chatEntry", one("CHAT", chat.stream()));
+    }
+
+    static final String STATUS_LINK = "hatch-status-sheet-upgrade-link";
+
+    private MethodData headerProvider(String key, String tag) {
+        return method(key, find(MethodMatcher.create().usingStrings(tag))
+            .filter(m -> m.getParamCount() == 2 && m.getDescriptor().contains(")L")));
+    }
+
+    private void callButton() {
+        MethodData provider = headerProvider("callButton", "hatch-voice-call-button");
+        String function = "kotlin.jvm.functions.Function0";
+        result.setProperty("callClick", one("call click", provider.getReturnType().getFields().stream()
+            .filter(f -> f.getTypeName().equals(function))).getName());
+        MethodData callback = one("call callback", provider.getInvokes().stream()
+            .filter(m -> m.getName().equals("<init>") && m.getParamCount() == 7
+                && m.getDeclaredClass().getInterfaces().stream().anyMatch(i -> i.getName().equals(function))));
+        // The third capture holds the same voice state used by the provider.
+        List<FieldData> captures = fields(callback).filter(f -> f.getTypeName().equals("java.lang.Object"))
+            .collect(Collectors.toList());
+        if (captures.size() != 6) throw new IllegalStateException("call captures");
+        result.setProperty("callCallback", callback.getClassName());
+        result.setProperty("callHolder", captures.get(2).getName());
+        String holder = "com.facebook.aura.partners.voice.state.VoiceCallStateHolder";
+        method("callBusy", named(holder).getMethods().stream().filter(m -> params(m)
+            && m.getReturnTypeName().equals("boolean") && m.getCallers().stream().anyMatch(c -> c.getParamCount() == 3
+                && c.getParamTypeNames().get(0).equals("android.content.Context")
+                && enumHas(c.getReturnTypeName(), "BUSY") && enumHas(c.getReturnTypeName(), "MIC_PERMISSION_REQUIRED"))));
+    }
+
+    private void header(String key, String tag) {
+        MethodData provider = headerProvider(key, tag);
+        if (key.equals("gift")) return;
+        one("plans variant", fields(provider).filter(f -> f.getClassName().equals(f.getTypeName()))
+            .map(FieldData::getClassName).distinct().filter(type -> enumHas(type, "PLANS") && enumHas(type, "TOKENS_SHEET")));
+        FieldData click = one("click", provider.getReturnType().getFields().stream()
+            .filter(f -> f.getTypeName().equals("kotlin.jvm.functions.Function0")));
+        result.setProperty("click", click.getName());
+        String obj = "java.lang.Object";
+        MethodData lambda = one("plans callback", provider.getInvokes().stream()
+            .filter(m -> m.getName().equals("<init>") && params(m, obj, obj, obj, obj, "int")));
+        // The second capture is the header variant.
+        List<FieldData> captures = fields(lambda).filter(f -> f.getTypeName().equals(obj)).collect(Collectors.toList());
+        if (captures.size() != 4) throw new IllegalStateException("plans captures");
+        result.setProperty("callback", lambda.getClassName());
+        result.setProperty("variant", captures.get(1).getName());
+    }
+
+    private boolean enumHas(String type, String value) {
+        return named(type).getMethods().stream().anyMatch(m -> m.getName().equals("<clinit>")
+            && m.getUsingStrings().contains(value));
+    }
+
+    private void usageCta() {
+        method("usageCta", find(MethodMatcher.create().usingStrings("hatch-subscription-usage-cta"))
+            .filter(m -> m.getParamCount() == 17 && enumHas(m.getParamTypeNames().get(1), "UPGRADE")));
+    }
+
+    private void statusLink() {
+        MethodData owner = one(STATUS_LINK, find(MethodMatcher.create().usingStrings(STATUS_LINK))
+            .filter(m -> m.getParamCount() == 9));
+        String modifier = owner.getParamTypeNames().get(1);
+        method("statusLink", owner.getInvokes().stream().filter(m -> params(m, modifier, "java.lang.String")
+            && m.getReturnTypeName().equals(modifier)));
+    }
+
+    private void banner() {
+        MethodData host = one("banner host", find(MethodMatcher.create().usingNumbers(0x2106e74c))
+            .filter(m -> m.getParamCount() == 5));
+        MethodData card = method("banner", host.getInvokes().stream().filter(m -> m.getClassName().equals(host.getClassName())
+            && m.getParamCount() == 7 && m.getParamTypeNames().get(1).equals(host.getParamTypeNames().get(1))));
+        FieldData type = one("banner type", named(card.getParamTypeNames().get(2)).getFields().stream()
+            .filter(f -> !f.getTypeName().equals("java.lang.String") && enumHas(f.getTypeName(), "SUBSCRIPTIONS")));
+        result.setProperty("bannerType", type.getName());
+    }
+
+    private void leaf(String key, String tag, int restart) {
+        MethodData host = one(tag, find(MethodMatcher.create().usingStrings(tag))
+            .filter(m -> m.getParamCount() == 5));
+        method(key, find(MethodMatcher.create().usingNumbers(restart))
+            .filter(m -> m.getParamCount() == 6 && host.getInvokes().contains(m)
+                && m.getParamTypeNames().get(1).equals(host.getParamTypeNames().get(1))));
     }
 
     private void graphics() {
