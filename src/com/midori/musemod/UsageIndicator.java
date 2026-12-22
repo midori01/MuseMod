@@ -7,8 +7,10 @@ import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.SystemClock;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -16,6 +18,7 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.ReplacementSpan;
 import android.text.style.TypefaceSpan;
 import android.util.TypedValue;
+import android.view.DisplayCutout;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
@@ -67,6 +70,8 @@ final class UsageIndicator {
     private static boolean shownRemaining;
     private static Boolean shownDark;
     private static boolean failed;
+    private static DisplayCutout cutout;
+    private static RectF camera = new RectF();
 
     private static Field optionalField(String key) throws NoSuchFieldException {
         String name = Hooks.targets.getProperty(key);
@@ -511,9 +516,29 @@ final class UsageIndicator {
         int minTop = insets == null ? 0 : insets.getInsets(WindowInsets.Type.statusBars()).top - dp(view, 8);
         float x = (avatar[0] + avatar[2]) / 2f - width / 2f;
         float y = Math.max(minTop, avatar[1] - height - dp(view, 4));
+        RectF camera = camera(insets);
+        if (x < camera.right && x + width > camera.left) y = Math.max(y, camera.bottom + dp(view, 2));
         if (view.getTranslationX() != x) view.setTranslationX(x);
         if (view.getTranslationY() != y) view.setTranslationY(y);
         return true;
+    }
+
+    // The top bounding rect reaches the screen edge; the path has the real hole.
+    private static RectF camera(WindowInsets insets) {
+        DisplayCutout current = insets == null ? null : insets.getDisplayCutout();
+        if (Objects.equals(current, cutout)) return camera;
+        RectF hole = new RectF();
+        if (current != null) {
+            hole.set(current.getBoundingRectTop());
+            Path path = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? current.getCutoutPath() : null;
+            if (path != null) {
+                RectF exact = new RectF();
+                path.computeBounds(exact, true);
+                hole.intersect(exact);
+            }
+        }
+        cutout = current;
+        return camera = hole;
     }
 
     private static void hide(TextView view) {
