@@ -84,6 +84,7 @@ public class SettingsActivity extends Activity {
     static final String KEY_UPDATE_IN_MUSE = "update_in_muse";
     static final String KEY_USAGE_TOKENS = "usage_tokens";
     static final String KEY_ROUNDED_AVATAR = "rounded_avatar";
+    static final String KEY_AVATAR_CORNER = "avatar_corner";
     static final String KEY_AVATAR_CHROMA_KEY = "avatar_chroma_key";
     static final String KEY_RECORDABLE_CALLS = "recordable_calls";
     static final String KEY_HIDE_UPSELL = "hide_upsell";
@@ -100,6 +101,8 @@ public class SettingsActivity extends Activity {
     static final String KEY_HIDE_CALL_WINDOW = "hide_call_window";
     static final String KEY_HIDE_NAME = "hide_name";
     static final String KEY_HIDE_ACTIVITY = "hide_activity";
+    static final String KEY_NAME_IN_FRONT = "name_in_front";
+    static final String KEY_NAME_TRANSPARENCY = "name_transparency";
 
     private static final String KEY_MIGRATED = "migrated";
     private static final String UI_PREFS = "ui";
@@ -110,6 +113,8 @@ public class SettingsActivity extends Activity {
     private static final int PAGE_NONE = 0;
     private static final int PAGE_USAGE = 1;
     private static final int PAGE_TABS = 2;
+    private static final int PAGE_NAME = 3;
+    private static final int PAGE_AVATAR = 4;
     private static final String[] TAB_IDS = {
         "chat", "feed", "explore", "goals", "connections", "connectors", "library"
     };
@@ -117,13 +122,18 @@ public class SettingsActivity extends Activity {
         R.string.tab_chat, R.string.tab_feed, R.string.tab_explore, R.string.tab_goals,
         R.string.tab_connections, R.string.tab_connectors, R.string.tab_library
     };
+    private static final int[] TAB_ICONS = {
+        R.drawable.ic_chat, R.drawable.ic_article, R.drawable.ic_lightbulb, R.drawable.ic_flag,
+        R.drawable.ic_people, R.drawable.ic_extension, R.drawable.ic_library
+    };
 
     private Switch iconSwitch;
     private final List<Runnable> binders = new ArrayList<>();
     private SharedPreferences prefs;
     private TextView status, hooks, stop, usageState, tabsState;
     private FrameLayout root;
-    private View detail, tabsTile;
+    private View detail;
+    private final Map<Integer, View> navTiles = new LinkedHashMap<>();
     private LinearLayout usageOptions;
     private ScrollView mainScroll;
     private boolean wide;
@@ -224,51 +234,43 @@ public class SettingsActivity extends Activity {
     private void mainPage(LinearLayout first, LinearLayout second) {
         first.addView(header());
 
-        first.addView(sectionTitle(R.string.section_interface));
-        tabsTile = navTile(PAGE_TABS, R.drawable.ic_bottom_navigation, R.string.tabs_title, true);
+        first.addView(sectionTitle(R.string.section_avatar));
+        View usage = navTile(PAGE_USAGE, R.drawable.ic_data_usage, R.string.usage_indicator_title, R.string.usage_state_off);
+        usageState = summary(usage);
         group(first,
-            tabsTile,
+            navTile(PAGE_AVATAR, R.drawable.ic_auto_awesome, R.string.avatar_page_title, R.string.avatar_page_summary),
+            navTile(PAGE_NAME, R.drawable.ic_label, R.string.name_page_title, R.string.name_page_summary),
+            usage);
+
+        first.addView(sectionTitle(R.string.section_interface));
+        View tabs = navTile(PAGE_TABS, R.drawable.ic_bottom_navigation, R.string.tabs_title, R.string.tabs_all);
+        tabsState = summary(tabs);
+        group(first,
+            tabs,
             toggleTile(KEY_HIDE_MENU, false, R.drawable.ic_menu_off,
                 R.string.hide_menu_title, R.string.hide_menu_summary),
             toggleTile(KEY_HIDE_CALL, false, R.drawable.ic_phone_disabled,
                 R.string.hide_call_title, R.string.hide_call_summary),
+            sliderTile(KEY_CHAT_TEXT_SIZE, 100, 80, 150, 5, R.drawable.ic_format_size,
+                R.string.chat_text_title, R.string.chat_text_summary, value -> value + "%"),
+            toggleTile(KEY_AGENT_FILES, false, R.drawable.ic_folder,
+                R.string.agent_files_title, R.string.agent_files_summary));
+
+        second.addView(sectionTitle(R.string.section_blocking));
+        group(second,
             toggleTile(KEY_HIDE_UPSELL, false, R.drawable.ic_visibility_off,
                 R.string.hide_upsell_title, R.string.hide_upsell_summary),
             toggleTile(KEY_HIDE_PROMPTS, false, R.drawable.ic_notifications_off,
-                R.string.hide_prompts_title, R.string.hide_prompts_summary),
-            toggleTile(KEY_APP_ICON, false, R.drawable.ic_face,
-                R.string.app_icon_title, R.string.app_icon_summary));
+                R.string.hide_prompts_title, R.string.hide_prompts_summary));
 
-        second.addView(sectionTitle(R.string.section_chat));
+        second.addView(sectionTitle(R.string.section_calls));
         group(second,
-            navTile(PAGE_USAGE, R.drawable.ic_data_usage, R.string.usage_indicator_title, false),
-            sliderTile(KEY_CHAT_TEXT_SIZE, 100, 80, 150, 5, R.drawable.ic_format_size,
-                R.string.chat_text_title, R.string.chat_text_summary, value -> value + "%"),
-            toggleTile(KEY_HIDE_NAME, false, R.drawable.ic_label_off,
-                R.string.hide_name_title, R.string.hide_name_summary),
-            toggleTile(KEY_HIDE_ACTIVITY, false, R.drawable.ic_speaker_notes_off,
-                R.string.hide_activity_title, R.string.hide_activity_summary));
-
-        second.addView(sectionTitle(R.string.section_agent));
-        group(second,
-            toggleTile(KEY_AGENT_FILES, false, R.drawable.ic_folder,
-                R.string.agent_files_title, R.string.agent_files_summary),
-            toggleTile(KEY_AVATAR_CHROMA_KEY, false, R.drawable.ic_auto_awesome,
-                R.string.avatar_chroma_key_title, R.string.avatar_chroma_key_summary),
-            toggleTile(KEY_ROUNDED_AVATAR, false, R.drawable.ic_rounded_corner,
-                R.string.rounded_avatar_title, R.string.rounded_avatar_summary),
-            toggleTile(KEY_TRANSPARENT_WIDGETS, true, R.drawable.ic_widgets,
-                R.string.transparent_widgets_title, R.string.transparent_widgets_summary));
-
-        LinearLayout calls = wide ? first : second;
-        calls.addView(sectionTitle(R.string.section_calls));
-        View recordable = toggleTile(KEY_RECORDABLE_CALLS, false, R.drawable.ic_call,
-            R.string.recordable_calls_title, R.string.recordable_calls_summary);
-        View callWindow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            ? toggleTile(KEY_HIDE_CALL_WINDOW, false, R.drawable.ic_picture_in_picture,
-                R.string.hide_call_window_title, R.string.hide_call_window_summary)
-            : null;
-        group(calls, recordable, callWindow);
+            toggleTile(KEY_RECORDABLE_CALLS, false, R.drawable.ic_call,
+                R.string.recordable_calls_title, R.string.recordable_calls_summary),
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                ? toggleTile(KEY_HIDE_CALL_WINDOW, false, R.drawable.ic_picture_in_picture,
+                    R.string.hide_call_window_title, R.string.hide_call_window_summary)
+                : null);
 
         second.addView(sectionTitle(R.string.section_updates));
         group(second,
@@ -298,7 +300,8 @@ public class SettingsActivity extends Activity {
         if (detail != null) root.removeView(detail);
         page = target;
         usageOptions = null;
-        detail = scroll(target == PAGE_TABS ? tabsPage() : usagePage());
+        detail = scroll(target == PAGE_TABS ? tabsPage() : target == PAGE_NAME ? namePage()
+            : target == PAGE_AVATAR ? avatarPage() : usagePage());
         root.addView(detail);
         mainScroll.setVisibility(View.GONE);
         updateSelection();
@@ -355,21 +358,21 @@ public class SettingsActivity extends Activity {
         optLp.topMargin = dp(12);
         options.setLayoutParams(optLp);
 
-        group(content, toggleTile(KEY_USAGE_INDICATOR, false, 0,
+        group(content, toggleTile(KEY_USAGE_INDICATOR, false, R.drawable.ic_data_usage,
             R.string.usage_indicator_title, R.string.usage_indicator_summary));
 
         group(options,
-            toggleTile(KEY_USAGE_REMAINING, false, 0,
+            toggleTile(KEY_USAGE_REMAINING, false, R.drawable.ic_hourglass,
                 R.string.usage_remaining_title, R.string.usage_remaining_summary),
-            toggleTile(KEY_USAGE_TOKENS, false, 0,
+            toggleTile(KEY_USAGE_TOKENS, false, R.drawable.ic_tag,
                 R.string.usage_tokens_title, R.string.usage_tokens_summary),
-            toggleTile(KEY_USAGE_RESET, false, 0,
+            toggleTile(KEY_USAGE_RESET, false, R.drawable.ic_schedule,
                 R.string.usage_reset_title, R.string.usage_reset_summary),
-            sliderTile(KEY_USAGE_SIZE, 100, 80, 130, 5, 0, R.string.usage_size_title, 0,
+            sliderTile(KEY_USAGE_SIZE, 100, 80, 130, 5, R.drawable.ic_format_size, R.string.usage_size_title, 0,
                 value -> value + "%"),
-            sliderTile(KEY_USAGE_TRANSPARENCY, 0, 0, 80, 5, 0, R.string.usage_transparency_title, 0,
+            sliderTile(KEY_USAGE_TRANSPARENCY, 0, 0, 80, 5, R.drawable.ic_opacity, R.string.usage_transparency_title, 0,
                 value -> value + "%"),
-            sliderTile(KEY_USAGE_OFFSET, 0, -30, 30, 1, 0, R.string.usage_offset_title, 0,
+            sliderTile(KEY_USAGE_OFFSET, 0, -30, 30, 1, R.drawable.ic_swap_vert, R.string.usage_offset_title, 0,
                 value -> value == 0 ? getString(R.string.usage_offset_default)
                     : getString(value < 0 ? R.string.usage_offset_up : R.string.usage_offset_down, Math.abs(value))));
         content.addView(options);
@@ -379,11 +382,37 @@ public class SettingsActivity extends Activity {
         return content;
     }
 
+    private LinearLayout namePage() {
+        LinearLayout content = pageContainer();
+        content.addView(pageHeader(R.string.name_page_title));
+        group(content,
+            toggleTile(KEY_HIDE_NAME, false, R.drawable.ic_label_off, R.string.hide_name_title, R.string.hide_name_summary),
+            toggleTile(KEY_HIDE_ACTIVITY, false, R.drawable.ic_speaker_notes_off, R.string.hide_activity_title, R.string.hide_activity_summary),
+            toggleTile(KEY_NAME_IN_FRONT, false, R.drawable.ic_flip_to_front, R.string.name_in_front_title, R.string.name_in_front_summary),
+            sliderTile(KEY_NAME_TRANSPARENCY, 0, 0, 100, 5, R.drawable.ic_opacity, R.string.name_transparency_title,
+                R.string.name_transparency_summary, value -> value + "%"));
+        return content;
+    }
+
+    private LinearLayout avatarPage() {
+        LinearLayout content = pageContainer();
+        content.addView(pageHeader(R.string.avatar_page_title));
+        group(content,
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? toggleTile(KEY_AVATAR_CHROMA_KEY, false, R.drawable.ic_auto_awesome, R.string.avatar_chroma_key_title, R.string.avatar_chroma_key_summary)
+                : null,
+            sliderTile(KEY_AVATAR_CORNER, AvatarShape.CIRCLE, 10, AvatarShape.CIRCLE, 2, R.drawable.ic_rounded_corner, R.string.avatar_corner_title,
+                R.string.avatar_corner_summary, value -> value == AvatarShape.CIRCLE ? getString(R.string.avatar_corner_circle) : value + "%"),
+            toggleTile(KEY_TRANSPARENT_WIDGETS, true, R.drawable.ic_widgets, R.string.transparent_widgets_title, R.string.transparent_widgets_summary),
+            toggleTile(KEY_APP_ICON, false, R.drawable.ic_face, R.string.app_icon_title, R.string.app_icon_summary));
+        return content;
+    }
+
     private LinearLayout tabsPage() {
         LinearLayout content = pageContainer();
         content.addView(pageHeader(R.string.tabs_title));
 
-        LinearLayout showRow = row(0, R.string.tabs_show, 0);
+        LinearLayout showRow = row(R.drawable.ic_bottom_navigation, R.string.tabs_show, 0);
         Switch showSwitch = new Switch(this);
         showSwitch.setChecked(true);
         showSwitch.setEnabled(false);
@@ -406,8 +435,8 @@ public class SettingsActivity extends Activity {
         List<Switch> switches = new ArrayList<>();
         List<View> rows = new ArrayList<>();
         for (String id : listed) {
-            int titleRes = tabTitle(id);
-            LinearLayout item = row(0, titleRes, 0);
+            int tab = Arrays.asList(TAB_IDS).indexOf(id);
+            LinearLayout item = row(TAB_ICONS[tab], TAB_TITLES[tab], 0);
             Switch toggle = new Switch(this);
             toggle.setChecked(true);
             toggle.setEnabled(false);
@@ -474,13 +503,6 @@ public class SettingsActivity extends Activity {
         return listed.isEmpty() ? Arrays.asList(TAB_IDS) : listed;
     }
 
-    private static int tabTitle(String id) {
-        for (int i = 0; i < TAB_IDS.length; i++) {
-            if (TAB_IDS[i].equals(id)) return TAB_TITLES[i];
-        }
-        return R.string.tabs_title;
-    }
-
     private Set<String> readHiddenTabs() {
         Set<String> result = new LinkedHashSet<>();
         String raw = prefs.getString(KEY_HIDDEN_TABS, "");
@@ -522,17 +544,16 @@ public class SettingsActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             if (i > 0) lp.topMargin = dp(2);
             tile.setLayoutParams(lp);
-            setTileBackground(tile, i == 0, i == present.size() - 1, false);
+            tile.setTag(new boolean[]{i == 0, i == present.size() - 1});
+            setTileBackground(tile, false);
             parent.addView(tile);
         }
     }
 
-    private View navTile(int target, int iconRes, int title, boolean isTabs) {
-        LinearLayout row = row(iconRes, title, isTabs ? R.string.tabs_all : R.string.usage_state_off);
-        TextView state = (TextView) ((LinearLayout) row.getChildAt(1)).getChildAt(1);
-        state.setSingleLine(true);
-        if (isTabs) tabsState = state;
-        else usageState = state;
+    private View navTile(int target, int iconRes, int title, int summary) {
+        LinearLayout row = row(iconRes, title, summary);
+        summary(row).setSingleLine(true);
+        navTiles.put(target, row);
         ImageView chevron = new ImageView(this);
         Drawable drawable = getDrawable(R.drawable.ic_chevron_right);
         if (drawable != null) {
@@ -549,8 +570,12 @@ public class SettingsActivity extends Activity {
         return row;
     }
 
+    private static TextView summary(View row) {
+        return (TextView) ((LinearLayout) ((LinearLayout) row).getChildAt(1)).getChildAt(1);
+    }
+
     private void updateSelection() {
-        if (wide) setTileBackground(tabsTile, true, false, page == PAGE_TABS);
+        if (wide) navTiles.forEach((target, tile) -> setTileBackground(tile, page == target));
     }
 
     private void updateStates() {
@@ -643,19 +668,21 @@ public class SettingsActivity extends Activity {
         bar.setEnabled(false);
         LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        barLp.leftMargin = iconRes == 0 ? dp(12) : dp(68);
+        barLp.leftMargin = dp(68);
         barLp.rightMargin = dp(12);
         tile.addView(bar, barLp);
         bind(() -> {
             int current = prefs.getInt(key, def);
             bar.setProgress((current - min) / step);
             value.setText(format.apply(current));
+            describe(bar, value.getText());
             bar.setEnabled(true);
             bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
                 public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                     int now = min + progress * step;
                     value.setText(format.apply(now));
+                    describe(bar, value.getText());
                     prefs.edit().putInt(key, now).apply();
                 }
 
@@ -672,6 +699,11 @@ public class SettingsActivity extends Activity {
             });
         });
         return tile;
+    }
+
+    // Screen readers would announce the position on the bar instead of the value.
+    private static void describe(SeekBar bar, CharSequence value) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) bar.setStateDescription(value);
     }
 
     private LinearLayout header() {
@@ -997,9 +1029,11 @@ public class SettingsActivity extends Activity {
         Map<String, String> titles = new LinkedHashMap<>();
         titles.put(KEY_TRANSPARENT_WIDGETS, getString(R.string.transparent_widgets_title));
         titles.put(KEY_AVATAR_CHROMA_KEY, getString(R.string.avatar_chroma_key_title));
-        titles.put(KEY_ROUNDED_AVATAR, getString(R.string.rounded_avatar_title));
+        titles.put(KEY_AVATAR_CORNER, getString(R.string.avatar_corner_title));
         titles.put(KEY_CHAT_TEXT_SIZE, getString(R.string.chat_text_title));
         titles.put(KEY_HIDE_NAME, getString(R.string.hide_name_title) + " / " + getString(R.string.hide_activity_title));
+        titles.put(KEY_NAME_IN_FRONT, getString(R.string.name_in_front_title));
+        titles.put(KEY_NAME_TRANSPARENCY, getString(R.string.name_transparency_title));
         titles.put(KEY_HIDE_UPSELL, getString(R.string.hide_upsell_title));
         titles.put(KEY_HIDE_PROMPTS, getString(R.string.hide_prompts_title));
         titles.put(KEY_HIDE_CALL, getString(R.string.hide_call_title));
@@ -1063,9 +1097,10 @@ public class SettingsActivity extends Activity {
         view.setText(text);
     }
 
-    private void setTileBackground(View tile, boolean first, boolean last, boolean selected) {
-        float top = dp(first ? 24 : 6);
-        float bottom = dp(last ? 24 : 6);
+    private void setTileBackground(View tile, boolean selected) {
+        boolean[] ends = (boolean[]) tile.getTag();
+        float top = dp(ends[0] ? 24 : 6);
+        float bottom = dp(ends[1] ? 24 : 6);
         float[] radii = {top, top, top, top, bottom, bottom, bottom, bottom};
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(selected ? alpha(accentColor(), 0x29) : attrColor(android.R.attr.colorBackgroundFloating));
@@ -1081,22 +1116,20 @@ public class SettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(20), dp(16), dp(20), dp(16));
-        if (iconRes != 0) {
-            int accent = accentColor();
-            FrameLayout badge = new FrameLayout(this);
-            badge.setBackground(round(alpha(accent, 0x29), dp(20)));
-            ImageView icon = new ImageView(this);
-            Drawable drawable = getDrawable(iconRes);
-            if (drawable != null) {
-                drawable = drawable.mutate();
-                drawable.setTint(accent);
-                icon.setImageDrawable(drawable);
-            }
-            badge.addView(icon, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
-            LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(40), dp(40));
-            badgeLp.rightMargin = dp(16);
-            row.addView(badge, badgeLp);
+        int accent = accentColor();
+        FrameLayout badge = new FrameLayout(this);
+        badge.setBackground(round(alpha(accent, 0x29), dp(20)));
+        ImageView icon = new ImageView(this);
+        Drawable drawable = getDrawable(iconRes);
+        if (drawable != null) {
+            drawable = drawable.mutate();
+            drawable.setTint(accent);
+            icon.setImageDrawable(drawable);
         }
+        badge.addView(icon, new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+        LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        badgeLp.rightMargin = dp(16);
+        row.addView(badge, badgeLp);
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
         labels.addView(text(getString(title), 16, android.R.attr.textColorPrimary));
@@ -1248,7 +1281,9 @@ public class SettingsActivity extends Activity {
         remote.edit().putBoolean(KEY_APP_ICON, false).apply();
         // The activity may be a new one since the request.
         SettingsActivity activity = active.get();
-        if (activity != null) activity.runOnUiThread(() -> activity.iconSwitch.setChecked(false));
+        if (activity != null) activity.runOnUiThread(() -> {
+            if (activity.iconSwitch != null) activity.iconSwitch.setChecked(false);
+        });
     }
 
     private void toast(int message) {
@@ -1282,6 +1317,11 @@ public class SettingsActivity extends Activity {
             while (m.find()) {
                 if (!remote.contains(m.group(1))) editor.putBoolean(m.group(1), Boolean.parseBoolean(m.group(2)));
             }
+            editor.commit();
+        }
+        if (remote.contains(KEY_ROUNDED_AVATAR)) {
+            SharedPreferences.Editor editor = remote.edit().remove(KEY_ROUNDED_AVATAR);
+            if (remote.getBoolean(KEY_ROUNDED_AVATAR, false)) editor.putInt(KEY_AVATAR_CORNER, AvatarShape.ROUNDED);
             editor.commit();
         }
         runOnUiThread(() -> {

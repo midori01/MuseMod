@@ -70,6 +70,8 @@ final class Targets {
                     && m.getUsingStrings().contains("voice_announcement_control_exposed"))));
             t.group("chatText", t::chatText);
             t.group("pillText", t::pillText);
+            t.group("pillLayer", t::pillLayer);
+            t.group("pillSurface", t::pillSurface);
             t.group("drawerEntry", t::drawerEntry);
             t.group("agentFiles", t::agentFiles);
             t.group("gift", () -> t.header("gift", "hatch-invite-friends-button"));
@@ -399,6 +401,29 @@ final class Targets {
         method("prefState", named("androidx.compose.runtime.ParcelableSnapshotMutableState").getMethods().stream()
             .filter(m -> m.getName().equals("<init>") && m.getParamCount() == 2));
         method("prefSet", named(STATE).getMethods().stream().filter(m -> params(m, obj) && m.getReturnTypeName().equals("void")));
+    }
+
+    private void pillLayer() {
+        MethodData host = method("pillHost", dex.getMethodData(result.getProperty("pillText")).getDeclaredClass().getMethods().stream()
+            .filter(m -> m.getName().equals("invoke")));
+        String element = one("zIndex element", find(MethodMatcher.create().name("toString").usingStrings("ZIndexElement(zIndex="))).getClassName();
+        method("zIndex", host.getInvokes().stream().filter(m -> m.getParamCount() == 2 && m.getParamTypeNames().get(1).equals("float")
+            && m.getInvokes().stream().anyMatch(i -> i.getClassName().equals(element) && i.getName().equals("<init>"))));
+    }
+
+    private void pillSurface() {
+        MethodData surface = method("pillSurface", find(MethodMatcher.create().returnType("void").usingStrings("hatch-status-pill"))
+            .filter(m -> m.getUsingStrings().contains("hatch-status-pill")
+                && Collections.frequency(m.getParamTypeNames(), "kotlin.jvm.functions.Function0") == 2));
+        String modifier = surface.getParamTypeNames().get(1);
+        method("pillShadow", surface.getInvokes().stream().filter(Targets::shadow));
+        method("pillBackground", surface.getInvokes().stream().filter(m -> m.getReturnTypeName().equals(modifier)
+            && m.getParamCount() == 3 && m.getParamTypeNames().get(0).equals(modifier) && m.getParamTypeNames().get(2).equals("long")));
+    }
+
+    private static boolean shadow(MethodData m) {
+        return m.getParamCount() == 6 && m.getParamTypeNames().get(0).equals(m.getReturnTypeName())
+            && m.getParamTypeNames().subList(2, 6).equals(Arrays.asList("float", "int", "long", "long"));
     }
 
     private void pillText() {

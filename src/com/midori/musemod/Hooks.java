@@ -190,4 +190,28 @@ final class Hooks {
             throw new NoSuchFieldError(clazz.getName() + "." + name);
         }
     }
+
+    // Edits the first call of inner that each call of outer makes.
+    static void hookFirst(Method outer, Method inner, Callback edit) {
+        ThreadLocal<Boolean> running = new ThreadLocal<>();
+        hook(outer, new Callback() {
+            @Override
+            protected void before(Param param) {
+                running.set(true);
+            }
+
+            @Override
+            protected void after(Param param) {
+                running.remove();
+            }
+        });
+        hook(inner, new Callback() {
+            @Override
+            protected void before(Param param) throws Throwable {
+                if (running.get() == null) return;
+                running.remove();
+                edit.before(param);
+            }
+        });
+    }
 }

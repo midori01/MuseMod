@@ -2,8 +2,11 @@ package com.midori.musemod;
 
 import android.app.Activity;
 import android.content.res.Configuration;
+import android.content.res.Resources;
+import android.graphics.BlendMode;
 import android.graphics.RenderEffect;
 import android.graphics.RuntimeShader;
+import android.graphics.Shader;
 import android.os.Build;
 import android.view.View;
 
@@ -29,6 +32,12 @@ final class AvatarChromaKey {
         "    rgb = clamp((rgb - key * (1.0 - a)) / max(a, 0.01), 0.0, 1.0);\n" +
         "    a *= c.a;\n" +
         "    return half4(rgb * a, a);\n" +
+        "}\n";
+    // Turns the blurred outline into a mask that ends about one pixel further in, with a soft edge.
+    private static final String EDGE =
+        "uniform shader content;\n" +
+        "half4 main(float2 p) {\n" +
+        "    return half4(smoothstep(0.62, 0.98, content.eval(p).a));\n" +
         "}\n";
     private static final RenderEffect[] effects = new RenderEffect[2];
     private static WeakReference<Activity> activity = new WeakReference<>(null);
@@ -155,7 +164,13 @@ final class AvatarChromaKey {
             RuntimeShader shader = new RuntimeShader(SHADER);
             float key = dark ? 0f : 1f;
             shader.setFloatUniform("key", key, key, key);
-            effects[i] = RenderEffect.createRuntimeShaderEffect(shader, "content");
+            RenderEffect keyed = RenderEffect.createRuntimeShaderEffect(shader, "content");
+            // Edge pixels are blended with the backdrop and would leave a thin line around the avatar.
+            float radius = 0.4f * Resources.getSystem().getDisplayMetrics().density;
+            RenderEffect edge = RenderEffect.createChainEffect(
+                RenderEffect.createRuntimeShaderEffect(new RuntimeShader(EDGE), "content"),
+                RenderEffect.createBlurEffect(radius, radius, keyed, Shader.TileMode.CLAMP));
+            effects[i] = RenderEffect.createBlendModeEffect(keyed, edge, BlendMode.DST_IN);
         }
         return effects[i];
     }

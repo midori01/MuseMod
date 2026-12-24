@@ -1,72 +1,68 @@
 package com.midori.musemod;
 
+import android.os.Build;
+
 import java.lang.reflect.Method;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class AvatarShape {
-    // Corner size in percent of the avatar. A circle has 50.
-    private static final int CORNER = 22;
+    // Corner size in percent of the avatar.
+    static final int CIRCLE = 50, ROUNDED = 22;
     private static final Pattern PERCENT = Pattern.compile("size = ([\\d.]+)%");
 
     private AvatarShape() {}
 
     static void install(ClassLoader loader) {
-        Hooks.install(SettingsActivity.KEY_ROUNDED_AVATAR, "avatarShape", () -> {
+        Hooks.install(SettingsActivity.KEY_AVATAR_CORNER, "avatarShape", () -> {
             Hooks.require("avatar");
             Method avatar = Hooks.method("avatar");
             Method percent = Hooks.method("percentShape");
-            Object circle = percent.invoke(null, 50), rounded = percent.invoke(null, CORNER);
+            Object circle = percent.invoke(null, CIRCLE);
             int shape = index("avatarShape");
             Flags flags = new Flags("avatarShapeBit");
-            ComposePref enabled = new ComposePref("avatarShape", loader, () -> MainHook.pref(SettingsActivity.KEY_ROUNDED_AVATAR, false));
+            ComposePref setting = new ComposePref("avatarShape", loader, AvatarShape::setting);
             Hooks.hook(avatar, new Hooks.Callback() {
                 @Override
                 protected void before(Hooks.Param param) throws Throwable {
-                    boolean on = (boolean) enabled.value();
+                    int size = (int) setting.value();
                     Object value = flags.isDefault(param.args) ? circle : param.args[shape];
-                    param.args[shape] = on && corner(value) > CORNER ? rounded : value;
+                    param.args[shape] = corner(value) > size ? percent.invoke(null, size) : value;
                     flags.explicit(param.args);
                 }
             });
         });
         // The thin ring still outlines the disc after its background is gone.
-        Hooks.install(SettingsActivity.KEY_AVATAR_CHROMA_KEY, "avatarRing", () -> {
-            Hooks.require("avatar");
-            int ring = index("avatarRing");
-            Flags flags = new Flags("avatarRingBit");
-            Hooks.hook(Hooks.method("avatar"), new Hooks.Callback() {
-                @Override
-                protected void before(Hooks.Param param) {
-                    param.args[ring] = !flags.isDefault(param.args) && (boolean) param.args[ring]
-                        && !MainHook.pref(SettingsActivity.KEY_AVATAR_CHROMA_KEY, false);
-                    flags.explicit(param.args);
-                }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Hooks.install(SettingsActivity.KEY_AVATAR_CHROMA_KEY, "avatarRing", () -> {
+                Hooks.require("avatar");
+                int ring = index("avatarRing");
+                Flags flags = new Flags("avatarRingBit");
+                Hooks.hook(Hooks.method("avatar"), new Hooks.Callback() {
+                    @Override
+                    protected void before(Hooks.Param param) {
+                        param.args[ring] = !flags.isDefault(param.args) && (boolean) param.args[ring]
+                            && !MainHook.pref(SettingsActivity.KEY_AVATAR_CHROMA_KEY, false);
+                        flags.explicit(param.args);
+                    }
+                });
             });
-        });
-        Hooks.install(SettingsActivity.KEY_ROUNDED_AVATAR, "askBarShape", () -> {
+        }
+        Hooks.install(SettingsActivity.KEY_AVATAR_CORNER, "askBarShape", () -> {
             Hooks.require("ask", "widgetCorner");
-            ThreadLocal<Boolean> composing = new ThreadLocal<>();
-            Hooks.hook(Hooks.method("row"), new Hooks.Callback() {
+            Hooks.hookFirst(Hooks.method("row"), Hooks.method("widgetCorner"), new Hooks.Callback() {
                 @Override
                 protected void before(Hooks.Param param) {
-                    if (MainHook.pref(SettingsActivity.KEY_ROUNDED_AVATAR, false)) composing.set(true);
-                }
-
-                @Override
-                protected void after(Hooks.Param param) {
-                    composing.remove();
-                }
-            });
-            Hooks.hook(Hooks.method("widgetCorner"), new Hooks.Callback() {
-                @Override
-                protected void before(Hooks.Param param) {
-                    if (composing.get() == null) return;
-                    composing.remove();
-                    param.args[1] = (float) param.args[1] * CORNER / 50;
+                    param.args[1] = (float) param.args[1] * setting() / CIRCLE;
                 }
             });
         });
+    }
+
+    // Version 7.2.0 had a switch instead of a size.
+    private static int setting() {
+        return MainHook.pref(SettingsActivity.KEY_AVATAR_CORNER,
+            MainHook.pref(SettingsActivity.KEY_ROUNDED_AVATAR, false) ? ROUNDED : CIRCLE);
     }
 
     private static int index(String key) {

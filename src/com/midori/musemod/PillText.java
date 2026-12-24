@@ -50,6 +50,32 @@ final class PillText {
                 }
             });
         });
+        // Muse draws the pill behind the avatar unless its panel is open, when it raises the pill's zIndex to 1.
+        Hooks.install(SettingsActivity.KEY_NAME_IN_FRONT, "pillLayer", () -> {
+            Hooks.require("pillLayer");
+            ComposePref front = new ComposePref("pillLayer", loader, () -> MainHook.pref(SettingsActivity.KEY_NAME_IN_FRONT, false));
+            Hooks.hookFirst(Hooks.method("pillHost"), Hooks.method("zIndex"), new Hooks.Callback() {
+                protected void before(Hooks.Param param) throws ReflectiveOperationException {
+                    if ((boolean) front.value()) param.args[1] = Math.max((float) param.args[1], 1f);
+                }
+            });
+        });
+        Hooks.install(SettingsActivity.KEY_NAME_TRANSPARENCY, "pillSurface", () -> {
+            Hooks.require("pillSurface");
+            ComposePref transparency = new ComposePref("pillSurface", loader, () -> MainHook.pref(SettingsActivity.KEY_NAME_TRANSPARENCY, 0));
+            Method surface = Hooks.method("pillSurface");
+            Hooks.hookFirst(surface, Hooks.method("pillBackground"), new Hooks.Callback() {
+                protected void before(Hooks.Param param) throws ReflectiveOperationException {
+                    param.args[2] = fade((long) param.args[2], (int) transparency.value());
+                }
+            });
+            // The shadow would show through a transparent background.
+            Hooks.hookFirst(surface, Hooks.method("pillShadow"), new Hooks.Callback() {
+                protected void before(Hooks.Param param) throws ReflectiveOperationException {
+                    if ((int) transparency.value() > 0) param.args[2] = 0f;
+                }
+            });
+        });
     }
 
     private static boolean hideActivity(Object model) throws ReflectiveOperationException {
@@ -67,5 +93,12 @@ final class PillText {
             default:
                 return false;
         }
+    }
+
+    // Compose keeps sRGB colors as ARGB in the upper half and the color space, 0 for sRGB, in the lowest six bits.
+    private static long fade(long color, int transparency) {
+        if ((color & 0x3f) != 0) return color;
+        long alpha = (color >>> 56) * (100 - transparency) / 100;
+        return color & 0xffffffffffffffL | alpha << 56;
     }
 }

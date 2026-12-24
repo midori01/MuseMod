@@ -1,8 +1,9 @@
-Changes since 7.1.0.
+Changes since 7.2.0.
 
-- New **Rounded square avatar** option: the avatar in chats, on the agent's page, in the assistant and in the ask bar widget is no longer cut to a circle, so ears and other corners stay visible.
-- **Transparent avatar video** also removes the thin ring around the avatar on the agent's page.
-- The MuseMod button in the side panel turns blue and shows the new version when an update is available.
-- Works with Muse 21.0.0.28.138.
+- New **Name in front of avatar** option: the name and activity label is drawn over the avatar instead of partly behind it.
+- New **Label transparency** slider for the background of that label. The text stays solid.
+- **Avatar corners** is now a slider from a circle to an almost square shape. It replaces the rounded square switch and keeps its setting.
+- **Transparent avatar video** no longer leaves a thin dark or light line around the avatar.
+- The settings are regrouped. Avatar, label and usage indicator options come first, and avatar and label options have their own pages, including the avatar app icon.
 
 After updating, restart Muse once.

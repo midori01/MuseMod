@@ -72,6 +72,10 @@ in the chat header while idle. Call controls stay available during a call.
 name or activity by the avatar independently in chats, calls and the assistant
 overlay. Errors and approval prompts stay visible.
 
+**Name in front of avatar** (off by default). Muse draws the name and activity
+label partly behind the avatar. This option draws it in front instead. **Label
+transparency** fades the label's background and keeps its text solid.
+
 **MuseMod shortcut**. Tap MuseMod in the side panel header to open the
 module settings. If an app hiding tool hides MuseMod from Muse, it opens the
 system's app info page instead. When **Update notifications** finds a newer
@@ -82,19 +86,21 @@ it. Update from the button at the top of the settings.
 for a new MuseMod release at most once every 12 hours. Tap the notification to
 open the release page.
 
-**Rounded square avatar** (off by default). Muse cuts the avatar to a circle,
-which can hide ears and other corners. This option uses a rounded square
-instead in chats, on the agent's page, in the assistant overlay and in the ask
-bar widget. The widget changes with its next update.
+**Avatar corners** (a circle by default). Muse cuts the avatar to a circle,
+which can hide ears and other corners. This slider goes from a circle down to
+an almost square shape in chats, on the agent's page, in the assistant overlay
+and in the ask bar widget. The widget changes with its next update.
 
-**Transparent avatar video** (off by default). The avatar in chats and in the
-assistant overlay is an H.264 idle video without an alpha channel, on a solid
-black (dark theme) or white (light theme) disc. The module keys that color out
-of the avatar layer with a GPU shader, so whatever is behind shows through
-around the character. The thin ring on the agent's page is removed too. Muse
-normally moves a resting avatar to a SurfaceView behind the window, which no
-shader can reach, so the option keeps it on its TextureView. It costs extra GPU while the avatar is on screen and turning
-it on takes effect after Muse restarts.
+**Transparent avatar video** (off by default, Android 13 or later). The avatar
+in chats and in the assistant overlay is an H.264 idle video without an alpha
+channel, on a solid black (dark theme) or white (light theme) disc. The module
+keys that color out of the avatar layer with a GPU shader, so whatever is
+behind shows through around the character. It also trims the edge by about a
+pixel, where the video is blended with the disc, and removes the thin ring on
+the agent's page. Muse normally moves a resting avatar to a SurfaceView behind
+the window, which no shader can reach, so the option keeps it on its
+TextureView. It costs extra GPU while the avatar is on screen and turning it on
+takes effect after Muse restarts.
 
 The same option keys the white backdrop of the avatar during a call.
 
