@@ -80,6 +80,7 @@
     <string name="usage_reset_title">Reset countdown</string>
     <string name="usage_reset_summary">Show time until the weekly limit resets.</string>
     <string name="usage_size_title">Size</string>
+    <string name="usage_transparency_title">Transparency</string>
     <string name="usage_offset_title">Vertical position</string>
     <string name="usage_offset_default">Default</string>
     <string name="usage_offset_up">%1$d dp higher</string>

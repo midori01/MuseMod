@@ -77,6 +77,7 @@
     <string name="usage_reset_title">초기화 카운트다운</string>
     <string name="usage_reset_summary">주간 한도 초기화까지 남은 시간을 표시합니다.</string>
     <string name="usage_size_title">크기</string>
+    <string name="usage_transparency_title">투명도</string>
     <string name="usage_offset_title">세로 위치</string>
     <string name="usage_offset_default">기본값</string>
     <string name="usage_offset_up">%1$d dp 위</string>

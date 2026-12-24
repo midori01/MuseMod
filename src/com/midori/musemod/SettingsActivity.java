@@ -79,6 +79,7 @@ public class SettingsActivity extends Activity {
     static final String KEY_REMAINING_SET = "usage_remaining_set";
     static final String KEY_USAGE_SIZE = "usage_size";
     static final String KEY_USAGE_OFFSET = "usage_offset";
+    static final String KEY_USAGE_TRANSPARENCY = "usage_transparency";
     static final String KEY_USAGE_RESET = "usage_reset";
     static final String KEY_UPDATE_IN_MUSE = "update_in_muse";
     static final String KEY_USAGE_TOKENS = "usage_tokens";
@@ -362,6 +363,8 @@ public class SettingsActivity extends Activity {
             toggleTile(KEY_USAGE_RESET, false, 0,
                 R.string.usage_reset_title, R.string.usage_reset_summary),
             sliderTile(KEY_USAGE_SIZE, 100, 80, 130, 5, 0, R.string.usage_size_title, 0,
+                value -> value + "%"),
+            sliderTile(KEY_USAGE_TRANSPARENCY, 0, 0, 80, 5, 0, R.string.usage_transparency_title, 0,
                 value -> value + "%"),
             sliderTile(KEY_USAGE_OFFSET, 0, -30, 30, 1, 0, R.string.usage_offset_title, 0,
                 value -> value == 0 ? getString(R.string.usage_offset_default)

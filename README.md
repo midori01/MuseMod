@@ -37,8 +37,8 @@ as `34% · ✦ 1%`. **Show remaining** switches to a battery and what is left.
 **Extra tokens as count** shows the extra tokens as a number, such as `29.75B`.
 If Muse provides no readable count, the label shows the percentage. Colors turn
 amber at 90% used and red at 100%. **Reset countdown** shows the time until the
-weekly reset when available. **Size** and **Vertical position** adjust the
-label; tap a value to go back to the default. Tap the label to open Muse's usage sheet or long-press to
+weekly reset when available. **Size**, **Transparency** (up to 80%) and
+**Vertical position** adjust the label; tap a value to go back to the default. Tap the label to open Muse's usage sheet or long-press to
 switch between used and remaining until you change **Show remaining**. If the
 avatar is hidden in Muse's settings, the label sits above the agent name, or in
 the middle of the header when the name is hidden too.

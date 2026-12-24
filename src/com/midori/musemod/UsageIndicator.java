@@ -79,7 +79,7 @@ final class UsageIndicator {
     private static Integer shownWeek, shownExtra;
     private static String shownLabel;
     private static long shownBalance, shownTotal;
-    private static int shownSize;
+    private static int shownSize, shownTransparency;
     private static boolean shownRemaining;
     private static Boolean shownDark;
     private static boolean failed;
@@ -268,11 +268,17 @@ final class UsageIndicator {
                 shownSize = size;
             }
             position(view);
+            int transparency = MainHook.pref(SettingsActivity.KEY_USAGE_TRANSPARENCY, 0);
+            float alpha = 1 - transparency / 100f;
             if (view.getVisibility() != View.VISIBLE) {
                 view.setAlpha(0f);
                 view.setVisibility(View.VISIBLE);
-                view.animate().alpha(1f).setDuration(150).start();
+                view.animate().alpha(alpha).setDuration(150).start();
+            } else if (transparency != shownTransparency) {
+                view.animate().cancel();
+                view.setAlpha(alpha);
             }
+            shownTransparency = transparency;
         } catch (Throwable t) {
             hide(view);
             if (!failed) {

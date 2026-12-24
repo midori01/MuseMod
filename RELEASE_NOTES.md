@@ -1,6 +1,6 @@
-Changes since 7.0.1.
+Changes since 7.0.2.
 
-- Works with Muse 21.0.0.21.138: hiding the agent's name and activity and the transparent avatar in the chat and during calls no longer fail.
-- Hooks no longer depend on Compose keys, which change with small Muse updates, so fewer updates should break them.
+- New **Transparency** slider for the usage indicator, from 0% (as before) to 80%.
+- The extra token count is now the same in every language. Muse shortens it more in some languages, such as `29B` in English, which made the count up to several percent too low.
 
 After updating, restart Muse once.

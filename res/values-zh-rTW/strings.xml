@@ -77,6 +77,7 @@
     <string name="usage_reset_title">重設倒數</string>
     <string name="usage_reset_summary">顯示距離每週上限重設的時間。</string>
     <string name="usage_size_title">大小</string>
+    <string name="usage_transparency_title">透明度</string>
     <string name="usage_offset_title">垂直位置</string>
     <string name="usage_offset_default">預設</string>
     <string name="usage_offset_up">上移 %1$d dp</string>
