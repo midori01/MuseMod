@@ -49,6 +49,8 @@ final class Targets {
             t.group("rest", t::rest);
             t.group("call", t::call);
             t.group("takeover", t::takeover);
+            t.group("avatar", t::avatar);
+            t.group("widgetCorner", t::widgetCorner);
             t.group("callButton", t::callButton);
             t.group("avatarSize", t::avatarSize);
             t.group("composePref", t::composePref);
@@ -622,6 +624,33 @@ final class Targets {
             && m.getParamCount() == 4 && m.getParamTypeNames().get(3).equals("long")
             && m.getInvokes().stream().anyMatch(i -> params(i, m.getReturnTypeName(), FUNCTION))
             && m.getParamTypeNames().get(0).equals(m.getReturnTypeName())));
+    }
+
+    private void avatar() {
+        String shape = dex.getMethodData(result.getProperty("callLayer")).getParamTypeNames().get(1);
+        MethodData avatar = method("avatar", dex.getMethodData(result.getProperty("idle")).getInvokes().stream()
+            .filter(m -> m.getParamTypeNames().contains(shape) && m.getParamTypeNames().contains("boolean")));
+        // The restart lambda captures the parameters in source order, which numbers the bits for defaults and changes.
+        List<String> source = one("avatar restart", avatar.getInvokes().stream()
+            .filter(m -> m.getName().equals("<init>") && m.getParamTypeNames().contains(shape))).getParamTypeNames();
+        List<String> types = avatar.getParamTypeNames();
+        int bit = source.indexOf(shape);
+        if (!source.get(bit - 1).equals("boolean")) throw new IllegalStateException("avatar ring");
+        result.setProperty("avatarShape", String.valueOf(types.indexOf(shape)));
+        result.setProperty("avatarShapeBit", String.valueOf(bit));
+        result.setProperty("avatarRing", String.valueOf(types.indexOf("boolean") + Collections.frequency(source.subList(0, bit - 1), "boolean")));
+        result.setProperty("avatarRingBit", String.valueOf(bit - 1));
+        result.setProperty("avatarChanged", String.valueOf(types.indexOf("int")));
+        result.setProperty("avatarDefaults", String.valueOf(types.lastIndexOf("int")));
+        String rounded = one("rounded shape", find(MethodMatcher.create().name("toString").usingStrings("RoundedCornerShape(topStart = "))).getClassName();
+        method("percentShape", find(MethodMatcher.create().paramTypes("int").returnType(rounded)));
+    }
+
+    private void widgetCorner() {
+        String radius = one("corner radius", find(MethodMatcher.create().name("toString").usingStrings("CornerRadiusModifier(radius="))).getClassName();
+        method("widgetCorner", dex.getMethodData(result.getProperty("row")).getInvokes().stream()
+            .filter(m -> m.getParamCount() == 2 && m.getParamTypeNames().get(1).equals("float")
+                && m.getInvokes().stream().anyMatch(i -> i.getClassName().equals(radius))));
     }
 
     private void takeover() {

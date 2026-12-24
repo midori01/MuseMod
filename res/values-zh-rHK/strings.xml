@@ -83,9 +83,11 @@
     <string name="usage_offset_up">上移 %1$d dp</string>
     <string name="usage_offset_down">下移 %1$d dp</string>
     <string name="update_in_muse_title">更新通知</string>
-    <string name="update_in_muse_summary">開啟 Muse 時通知新版本。</string>
+    <string name="update_in_muse_summary">每個新版本通知一次，並在側邊面板的 MuseMod 上提示。</string>
     <string name="avatar_chroma_key_title">透明頭像影片</string>
     <string name="avatar_chroma_key_summary">移除頭像純色背景，耗用額外 GPU。</string>
+    <string name="rounded_avatar_title">圓角方形頭像</string>
+    <string name="rounded_avatar_summary">完整顯示被圓形裁走的邊角，例如耳朵。</string>
     <string name="recordable_calls_title">可錄製通話</string>
     <string name="recordable_calls_summary">讓螢幕錄影能錄到通話聲音，音量跟隨媒體音量。</string>
     <string name="hide_call_window_title">隱藏通話小視窗</string>

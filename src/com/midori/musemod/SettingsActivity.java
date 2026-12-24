@@ -83,6 +83,7 @@ public class SettingsActivity extends Activity {
     static final String KEY_USAGE_RESET = "usage_reset";
     static final String KEY_UPDATE_IN_MUSE = "update_in_muse";
     static final String KEY_USAGE_TOKENS = "usage_tokens";
+    static final String KEY_ROUNDED_AVATAR = "rounded_avatar";
     static final String KEY_AVATAR_CHROMA_KEY = "avatar_chroma_key";
     static final String KEY_RECORDABLE_CALLS = "recordable_calls";
     static final String KEY_HIDE_UPSELL = "hide_upsell";
@@ -254,6 +255,8 @@ public class SettingsActivity extends Activity {
                 R.string.agent_files_title, R.string.agent_files_summary),
             toggleTile(KEY_AVATAR_CHROMA_KEY, false, R.drawable.ic_auto_awesome,
                 R.string.avatar_chroma_key_title, R.string.avatar_chroma_key_summary),
+            toggleTile(KEY_ROUNDED_AVATAR, false, R.drawable.ic_rounded_corner,
+                R.string.rounded_avatar_title, R.string.rounded_avatar_summary),
             toggleTile(KEY_TRANSPARENT_WIDGETS, true, R.drawable.ic_widgets,
                 R.string.transparent_widgets_title, R.string.transparent_widgets_summary));
 
@@ -994,6 +997,7 @@ public class SettingsActivity extends Activity {
         Map<String, String> titles = new LinkedHashMap<>();
         titles.put(KEY_TRANSPARENT_WIDGETS, getString(R.string.transparent_widgets_title));
         titles.put(KEY_AVATAR_CHROMA_KEY, getString(R.string.avatar_chroma_key_title));
+        titles.put(KEY_ROUNDED_AVATAR, getString(R.string.rounded_avatar_title));
         titles.put(KEY_CHAT_TEXT_SIZE, getString(R.string.chat_text_title));
         titles.put(KEY_HIDE_NAME, getString(R.string.hide_name_title) + " / " + getString(R.string.hide_activity_title));
         titles.put(KEY_HIDE_UPSELL, getString(R.string.hide_upsell_title));

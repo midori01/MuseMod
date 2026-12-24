@@ -86,9 +86,11 @@
     <string name="usage_offset_up">%1$d dp higher</string>
     <string name="usage_offset_down">%1$d dp lower</string>
     <string name="update_in_muse_title">Update notifications</string>
-    <string name="update_in_muse_summary">Notify once per release when Muse opens.</string>
+    <string name="update_in_muse_summary">Notify once per release and mark MuseMod in the side panel.</string>
     <string name="avatar_chroma_key_title">Transparent avatar video</string>
     <string name="avatar_chroma_key_summary">Remove avatar background. Uses extra GPU.</string>
+    <string name="rounded_avatar_title">Rounded square avatar</string>
+    <string name="rounded_avatar_summary">Show the corners a circle cuts off, such as ears.</string>
     <string name="recordable_calls_title">Recordable calls</string>
     <string name="recordable_calls_summary">Let screen recording capture the voice. Volume follows media.</string>
     <string name="hide_call_window_title">Hide call window</string>

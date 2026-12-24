@@ -10,7 +10,10 @@ import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
@@ -25,12 +28,16 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.Objects;
 
 final class DrawerEntry {
     private static final int WIDTH = 104;
     private static Bitmap icon;
+    private static WeakReference<FrameLayout> shown = new WeakReference<>(null);
+    private static String shownUpdate;
 
     static void install(ClassLoader loader, ApplicationInfo module) {
         Hooks.install("drawer_entry", "drawerEntry", () -> {
@@ -84,30 +91,74 @@ final class DrawerEntry {
                 Hooks.log(MainHook.TAG + ": drawer icon unavailable: " + e);
             }
         }
-        boolean dark = (context.getResources().getConfiguration().uiMode
-            & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        TextView version = new TextView(context);
+        version.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 10);
+        version.setIncludeFontPadding(false);
+        version.setSingleLine();
+        version.setGravity(Gravity.CENTER);
         TextView label = new TextView(context);
         label.setText("MuseMod");
         label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
         label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        label.setTextColor(dark ? 0xffeeeeee : 0xff222222);
         label.setSingleLine();
         label.setGravity(Gravity.CENTER);
-        Drawable image = new BitmapDrawable(context.getResources(), icon);
-        image.setBounds(0, 0, size, size);
-        label.setCompoundDrawablesRelative(image, null, null, null);
         label.setCompoundDrawablePadding(Math.round(6 * dp));
         int inset = Math.round(9 * dp);
         label.setPadding(inset, 0, inset, 0);
+        label.setOnClickListener(v -> open(context, module));
+        // A newer version hangs below the button, which stays level with the agent's name.
+        FrameLayout entry = new FrameLayout(context);
+        entry.setClipChildren(false);
+        entry.setMinimumHeight(Math.round(48 * dp));
+        entry.addView(version, new FrameLayout.LayoutParams(Math.round(WIDTH * dp), Math.round(14 * dp), Gravity.BOTTOM));
+        version.setTranslationY(8 * dp);
+        entry.addView(label, new FrameLayout.LayoutParams(Math.round(WIDTH * dp), Math.round(32 * dp), Gravity.CENTER));
+        shown = new WeakReference<>(entry);
+        show(entry, Updates.available());
+        return entry;
+    }
+
+    static void refresh() {
+        FrameLayout entry = shown.get();
+        String update = Updates.available();
+        if (entry == null || Objects.equals(update, shownUpdate)) return;
+        show(entry, update);
+        entry.setAlpha(0f);
+        entry.animate().alpha(1f).setDuration(250).start();
+    }
+
+    private static void show(FrameLayout entry, String update) {
+        shownUpdate = update;
+        Context context = entry.getContext();
+        float dp = context.getResources().getDisplayMetrics().density;
+        boolean dark = (context.getResources().getConfiguration().uiMode
+            & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        int accent = dark ? 0xff8ab4f8 : 0xff1a73e8;
+        TextView version = (TextView) entry.getChildAt(0), label = (TextView) entry.getChildAt(1);
+        version.setText(update == null ? "" : "\u2191 " + update);
+        version.setTextColor(accent);
+        label.setTextColor(dark ? 0xffeeeeee : 0xff222222);
+        Drawable image = new BitmapDrawable(context.getResources(), update == null ? icon : marked(dp, accent));
+        image.setBounds(0, 0, icon.getWidth(), icon.getHeight());
+        label.setCompoundDrawablesRelative(image, null, null, null);
         GradientDrawable surface = new GradientDrawable();
-        surface.setColor(dark ? 0x40ffffff : 0x12000000);
+        surface.setColor(update != null ? accent & 0xffffff | (dark ? 0x38000000 : 0x1f000000) : dark ? 0x40ffffff : 0x12000000);
         surface.setCornerRadius(16 * dp);
         label.setBackground(new RippleDrawable(ColorStateList.valueOf(dark ? 0x33ffffff : 0x22000000), surface, null));
-        label.setOnClickListener(v -> open(context, module));
-        FrameLayout frame = new FrameLayout(context);
-        frame.setMinimumHeight(Math.round(48 * dp));
-        frame.addView(label, new FrameLayout.LayoutParams(Math.round(WIDTH * dp), Math.round(32 * dp), Gravity.CENTER));
-        return frame;
+    }
+
+    // A dot on the icon's edge, separated by a gap.
+    private static Bitmap marked(float dp, int accent) {
+        Bitmap marked = icon.copy(Bitmap.Config.ARGB_8888, true);
+        Canvas canvas = new Canvas(marked);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float x = marked.getWidth() - 3 * dp, y = 3 * dp;
+        paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+        canvas.drawCircle(x, y, 4.5f * dp, paint);
+        paint.setXfermode(null);
+        paint.setColor(accent);
+        canvas.drawCircle(x, y, 3 * dp, paint);
+        return marked;
     }
 
     private static void open(Context context, ApplicationInfo module) {

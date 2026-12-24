@@ -83,9 +83,11 @@
     <string name="usage_offset_up">%1$d dp 위</string>
     <string name="usage_offset_down">%1$d dp 아래</string>
     <string name="update_in_muse_title">업데이트 알림</string>
-    <string name="update_in_muse_summary">Muse를 열 때 새 릴리스를 알립니다.</string>
+    <string name="update_in_muse_summary">새 버전마다 한 번 알리고 사이드 패널의 MuseMod에도 표시합니다.</string>
     <string name="avatar_chroma_key_title">투명 아바타 동영상</string>
     <string name="avatar_chroma_key_summary">배경을 제거합니다. GPU를 추가로 사용합니다.</string>
+    <string name="rounded_avatar_title">둥근 사각형 아바타</string>
+    <string name="rounded_avatar_summary">원형에 잘리는 귀 등 모서리도 표시합니다.</string>
     <string name="recordable_calls_title">녹음 가능한 통화</string>
     <string name="recordable_calls_summary">화면 녹화에 음성을 담습니다. 음량은 미디어 볼륨을 따릅니다.</string>
     <string name="hide_call_window_title">통화 작은 창 숨기기</string>

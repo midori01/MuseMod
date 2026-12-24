@@ -83,9 +83,11 @@
     <string name="usage_offset_up">%1$d dp上</string>
     <string name="usage_offset_down">%1$d dp下</string>
     <string name="update_in_muse_title">更新通知</string>
-    <string name="update_in_muse_summary">Muse起動時に新バージョンを通知します。</string>
+    <string name="update_in_muse_summary">新しいバージョンごとに一度通知し、サイドパネルの MuseMod にも表示します。</string>
     <string name="avatar_chroma_key_title">アバター動画を透過</string>
     <string name="avatar_chroma_key_summary">背景を消去します。GPUを余分に使用します。</string>
+    <string name="rounded_avatar_title">角丸の四角いアバター</string>
+    <string name="rounded_avatar_summary">円形で切れる耳などの端も表示します。</string>
     <string name="recordable_calls_title">通話を録音可能にする</string>
     <string name="recordable_calls_summary">画面録画に音声を収録できます。音量はメディアに従います。</string>
     <string name="hide_call_window_title">通話の小窓を非表示</string>

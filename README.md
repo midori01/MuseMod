@@ -74,19 +74,26 @@ overlay. Errors and approval prompts stay visible.
 
 **MuseMod shortcut**. Tap MuseMod in the side panel header to open the
 module settings. If an app hiding tool hides MuseMod from Muse, it opens the
-system's app info page instead.
+system's app info page instead. When **Update notifications** finds a newer
+version, the button turns blue with a dot on the icon and that version below
+it. Update from the button at the top of the settings.
 
-**Update notifications** (on by default). When Muse opens with notification
-permission, it checks GitHub for a new MuseMod release at most once every
-12 hours. Tap the notification to open the release page.
+**Update notifications** (on by default). When Muse opens, it checks GitHub
+for a new MuseMod release at most once every 12 hours. Tap the notification to
+open the release page.
+
+**Rounded square avatar** (off by default). Muse cuts the avatar to a circle,
+which can hide ears and other corners. This option uses a rounded square
+instead in chats, on the agent's page, in the assistant overlay and in the ask
+bar widget. The widget changes with its next update.
 
 **Transparent avatar video** (off by default). The avatar in chats and in the
 assistant overlay is an H.264 idle video without an alpha channel, on a solid
 black (dark theme) or white (light theme) disc. The module keys that color out
 of the avatar layer with a GPU shader, so whatever is behind shows through
-around the character. Muse normally moves a resting avatar to a SurfaceView
-behind the window, which no shader can reach, so the option keeps it on its
-TextureView. It costs extra GPU while the avatar is on screen and turning
+around the character. The thin ring on the agent's page is removed too. Muse
+normally moves a resting avatar to a SurfaceView behind the window, which no
+shader can reach, so the option keeps it on its TextureView. It costs extra GPU while the avatar is on screen and turning
 it on takes effect after Muse restarts.
 
 The same option keys the white backdrop of the avatar during a call.
@@ -127,9 +134,8 @@ Version 2.0.0 renamed the package from `com.midori.musewidgettransparent` to
 MuseMod.
 
 MuseMod uses DexKit on arm64-v8a to find hooks when Muse or MuseMod
-changes version. Target resolution was checked against Muse 21.0.0.12.138,
-21.0.0.16.138 and 21.0.0.21.138. A Muse update that changes a feature's implementation
-can still disable its hooks.
+changes version. Last tested with Muse 21.0.0.28.138. A Muse update that
+changes a feature's implementation can still disable its hooks.
 
 ## Build
 

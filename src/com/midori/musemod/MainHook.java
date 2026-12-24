@@ -83,6 +83,7 @@ public class MainHook extends XposedModule {
                 @Override
                 protected void after(Hooks.Param param) {
                     Updates.onResume(((Activity) param.thisObject).getApplicationContext(), apk);
+                    DrawerEntry.refresh();
                 }
             });
         });
@@ -99,6 +100,7 @@ public class MainHook extends XposedModule {
         DrawerEntry.install(classLoader, getModuleApplicationInfo());
         AgentFiles.install(classLoader, getModuleApplicationInfo());
         AvatarChromaKey.install(classLoader);
+        AvatarShape.install(classLoader);
         HookStatus.install(getModuleApplicationInfo());
     }
 

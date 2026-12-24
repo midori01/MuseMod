@@ -15,6 +15,7 @@ import android.os.Build;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
@@ -31,6 +32,7 @@ final class Updates {
     private static final long INTERVAL = 12 * 60 * 60 * 1000L;
     private static final long RETRY = 15 * 60 * 1000L;
     private static volatile long nextCheck;
+    private static volatile String available;
 
     static JSONObject latest() throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(LATEST).openConnection();
@@ -56,47 +58,73 @@ final class Updates {
 
     static void onResume(Context context, String apk) {
         if (!MainHook.pref(SettingsActivity.KEY_UPDATE_IN_MUSE, true) || System.currentTimeMillis() < nextCheck) return;
-        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-            != PackageManager.PERMISSION_GRANTED) return;
         new Thread(() -> {
-            try (RandomAccessFile state = new RandomAccessFile(new File(context.getFilesDir(), "musemod-update"), "rw");
-                 FileLock lock = state.getChannel().tryLock()) {
-                if (lock == null) return;
-                long now = System.currentTimeMillis();
-                if (state.length() >= 8) {
-                    nextCheck = state.readLong() + INTERVAL;
-                    if (now < nextCheck) return;
-                }
-                nextCheck = now + RETRY;
-                String lastTag = state.length() > 8 ? state.readUTF() : "";
-                PackageInfo module = context.getPackageManager().getPackageArchiveInfo(apk, 0);
-                String installed = module.versionName;
-                JSONObject release = latest();
-                state.seek(0);
-                state.writeLong(now);
-                nextCheck = now + INTERVAL;
-                String tag = release.getString("tag_name");
-                String version = tag.replaceFirst("^v", "");
-                if (tag.equals(lastTag) || !newer(version, installed) || !MainHook.pref(SettingsActivity.KEY_UPDATE_IN_MUSE, true)) return;
-
-                module.applicationInfo.sourceDir = module.applicationInfo.publicSourceDir = apk;
-                Resources res = context.getPackageManager().getResourcesForApplication(module.applicationInfo);
-                NotificationManager manager = context.getSystemService(NotificationManager.class);
-                manager.createNotificationChannel(new NotificationChannel(CHANNEL, res.getString(R.string.update_channel), NotificationManager.IMPORTANCE_DEFAULT));
-                Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(release.getString("html_url")));
-                PendingIntent tap = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE);
-                manager.notify(CHANNEL, 1, new Notification.Builder(context, CHANNEL)
-                    .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                    .setContentTitle(res.getString(R.string.update_notify_title, version))
-                    .setContentText(res.getString(R.string.update_notify_text))
-                    .setContentIntent(tap)
-                    .setAutoCancel(true)
-                    .build());
-                state.seek(8);
-                state.writeUTF(tag);
-                state.setLength(state.getFilePointer());
+            try {
+                check(context, context.getPackageManager().getPackageArchiveInfo(apk, 0), apk);
             } catch (Exception ignored) {
             }
+            context.getMainExecutor().execute(DrawerEntry::refresh);
         }).start();
+    }
+
+    // The newer version found by the last check, or null.
+    static String available() {
+        return MainHook.pref(SettingsActivity.KEY_UPDATE_IN_MUSE, true) ? available : null;
+    }
+
+    private static void check(Context context, PackageInfo module, String apk) throws Exception {
+        try (RandomAccessFile state = new RandomAccessFile(new File(context.getFilesDir(), "musemod-update"), "rw");
+             FileLock lock = state.getChannel().tryLock()) {
+            if (lock == null) return;
+            long now = System.currentTimeMillis();
+            long last = 0;
+            String lastTag = "";
+            try {
+                last = state.readLong();
+                if (state.length() > 8) {
+                    lastTag = state.readUTF();
+                    found(lastTag, module);
+                }
+            } catch (IOException | NumberFormatException unreadable) {
+                last = 0;
+            }
+            nextCheck = last + INTERVAL;
+            if (now < nextCheck) return;
+            nextCheck = now + RETRY;
+            JSONObject release = latest();
+            String tag = release.getString("tag_name");
+            boolean update = found(tag, module);
+            state.seek(0);
+            state.writeLong(now);
+            state.writeUTF(tag);
+            state.setLength(state.getFilePointer());
+            nextCheck = now + INTERVAL;
+            if (update && !tag.equals(lastTag) && MainHook.pref(SettingsActivity.KEY_UPDATE_IN_MUSE, true)) announce(context, module, apk, release);
+        }
+    }
+
+    private static boolean found(String tag, PackageInfo module) {
+        String version = tag.replaceFirst("^v", "");
+        boolean update = newer(version, module.versionName);
+        available = update ? version : null;
+        return update;
+    }
+
+    private static void announce(Context context, PackageInfo module, String apk, JSONObject release) throws Exception {
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+            != PackageManager.PERMISSION_GRANTED) return;
+        module.applicationInfo.sourceDir = module.applicationInfo.publicSourceDir = apk;
+        Resources res = context.getPackageManager().getResourcesForApplication(module.applicationInfo);
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL, res.getString(R.string.update_channel), NotificationManager.IMPORTANCE_DEFAULT));
+        Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(release.getString("html_url")));
+        PendingIntent tap = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE);
+        manager.notify(CHANNEL, 1, new Notification.Builder(context, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(res.getString(R.string.update_notify_title, available))
+            .setContentText(res.getString(R.string.update_notify_text))
+            .setContentIntent(tap)
+            .setAutoCancel(true)
+            .build());
     }
 }
