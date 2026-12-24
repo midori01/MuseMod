@@ -50,6 +50,7 @@ final class UsageIndicator {
     private static final Pattern RECT = Pattern.compile("fromLTRB\\((-?[\\d.]+), (-?[\\d.]+), (-?[\\d.]+), (-?[\\d.]+)\\)");
     private static final Pattern TOKENS = Pattern.compile(
         "[(\uFF08][^)\uFF09\\d]*([0-9]+(?:[.,][0-9]+)*)[\\s\\p{Zs}]*([a-zA-Z]+\\.?|[\u4e07\u842c\u5104\u4ebf\u5146])?[^)\uFF09]*[)\uFF09]");
+    private static final long TOKENS_PER_CREDIT = 25;
     private static final long REFRESH_INTERVAL_MS = 60_000;
     private static final long SLIDE_MS = 300;
     private static final Interpolator SLIDE = new PathInterpolator(0.2f, 0f, 0f, 1f);
@@ -321,7 +322,7 @@ final class UsageIndicator {
         return hours / 24 + "d" + (hours % 24 == 0 ? "" : " " + hours % 24 + "h");
     }
 
-    // The balance is in credits; the label tells how many tokens a credit is worth.
+    // The balance is in credits. The label is cut to a precision that depends on the language, so it only confirms the rate.
     private static String tokens(String label, long balance, long total, boolean remaining) {
         if (label == null) return null;
         Matcher match = TOKENS.matcher(label);
@@ -348,12 +349,15 @@ final class UsageIndicator {
         else number = number.replace(",", "");
         if (number.indexOf('.') != number.lastIndexOf('.')) number = number.replace(".", "");
         try {
-            long count = new BigDecimal(number).movePointRight(power).longValueExact();
+            BigDecimal shown = new BigDecimal(number);
+            long count = shown.movePointRight(power).longValueExact();
+            BigDecimal step = shown.ulp().movePointRight(power);
             if (balance > 0) {
-                long multiplier = Math.round((double) count / balance);
+                BigDecimal error = BigDecimal.valueOf(balance).multiply(BigDecimal.valueOf(TOKENS_PER_CREDIT)).subtract(BigDecimal.valueOf(count));
+                long multiplier = error.abs().compareTo(step) < 0 ? TOKENS_PER_CREDIT : Math.round((double) count / balance);
                 if (multiplier >= 1 && multiplier <= Long.MAX_VALUE / balance) {
                     long calibrated = balance * multiplier;
-                    if (Math.abs(calibrated - count) <= count / 20) {
+                    if (multiplier == TOKENS_PER_CREDIT || Math.abs(calibrated - count) <= count / 20) {
                         if (remaining) return formatTokens(calibrated);
                         if (total >= balance) return formatTokens(Math.multiplyExact(total - balance, multiplier));
                     }
