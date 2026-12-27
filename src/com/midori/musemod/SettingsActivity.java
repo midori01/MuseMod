@@ -74,7 +74,6 @@ import io.github.libxposed.service.XposedServiceHelper;
 public class SettingsActivity extends Activity {
     static final String PREFS = "settings";
     static final String KEY_TRANSPARENT_WIDGETS = "transparent_widgets";
-    static final String KEY_WIDGET_COLORS = "wallpaper_widget_colors";
     static final String KEY_WIDGET_TRANSPARENCY = "widget_transparency";
     static final String KEY_USAGE_INDICATOR = "usage_indicator";
     static final String KEY_USAGE_REMAINING = "usage_remaining";
@@ -265,10 +264,6 @@ public class SettingsActivity extends Activity {
                 : null,
             toggleTile(KEY_AGENT_FILES, false, R.drawable.ic_folder,
                 R.string.agent_files_title, R.string.agent_files_summary),
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                ? toggleTile(KEY_WIDGET_COLORS, false, R.drawable.ic_widgets,
-                    R.string.wallpaper_widget_colors_title, R.string.wallpaper_widget_colors_summary)
-                : null,
             sliderTile(KEY_WIDGET_TRANSPARENCY, 0, 0, 100, 5, R.drawable.ic_opacity,
                 R.string.widget_transparency_title, R.string.widget_transparency_summary, value -> value + "%"));
 
@@ -646,7 +641,7 @@ public class SettingsActivity extends Activity {
                 SharedPreferences.Editor editor = prefs.edit().putBoolean(key, isChecked);
                 if (key.equals(KEY_USAGE_REMAINING)) editor.putLong(KEY_REMAINING_SET, System.currentTimeMillis());
                 editor.apply();
-                if (key.equals(KEY_AVATAR_CHROMA_KEY) || key.equals(KEY_WIDGET_COLORS)) checkRestart();
+                if (key.equals(KEY_AVATAR_CHROMA_KEY) || key.equals(KEY_MATERIAL_COLORS)) checkRestart();
                 if (key.equals(KEY_APP_ICON)) {
                     if (isChecked) requestAvatar(true);
                     else if (isNative(launcher())) saveThemeIcon(null, true);
@@ -1051,7 +1046,7 @@ public class SettingsActivity extends Activity {
         Map<String, String> titles = new LinkedHashMap<>();
         titles.put(KEY_TRANSPARENT_WIDGETS, getString(R.string.transparent_widgets_title));
         titles.put(KEY_WIDGET_TRANSPARENCY, (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            ? getString(R.string.wallpaper_widget_colors_title) + " / " : "") + getString(R.string.widget_transparency_title));
+            ? getString(R.string.material_colors_title) + " / " : "") + getString(R.string.widget_transparency_title));
         titles.put(KEY_AVATAR_CHROMA_KEY, getString(R.string.avatar_chroma_key_title));
         titles.put(KEY_AVATAR_CORNER, getString(R.string.avatar_corner_title));
         titles.put(KEY_CHAT_TEXT_SIZE, getString(R.string.chat_text_title));
@@ -1088,7 +1083,7 @@ public class SettingsActivity extends Activity {
     }
 
     private String restartOptions() {
-        return prefs.getBoolean(KEY_AVATAR_CHROMA_KEY, false) + "," + prefs.getBoolean(KEY_WIDGET_COLORS, false)
+        return prefs.getBoolean(KEY_AVATAR_CHROMA_KEY, false) + "," + prefs.getBoolean(KEY_MATERIAL_COLORS, false)
             + "," + prefs.getInt(KEY_WIDGET_TRANSPARENCY, 0);
     }
 

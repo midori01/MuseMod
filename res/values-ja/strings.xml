@@ -24,14 +24,12 @@
     <string name="section_updates">更新</string>
     <string name="transparent_widgets_title">ウィジェットのアバターを透過</string>
     <string name="transparent_widgets_summary">ウィジェットのアバター背景を消去します。</string>
-    <string name="wallpaper_widget_colors_title">ウィジェットの Material カラー</string>
-    <string name="wallpaper_widget_colors_summary">壁紙に合わせたダイナミックカラーを使います。Muse の再起動後に反映されます。</string>
     <string name="widget_transparency_title">ウィジェットの透明度</string>
     <string name="widget_transparency_summary">背景だけを薄くします。Muse の再起動後に反映されます。</string>
     <string name="chat_text_title">チャットの文字サイズ</string>
     <string name="chat_text_summary">システム基準で文字サイズを調整します。</string>
     <string name="material_colors_title">Material カラー</string>
-    <string name="material_colors_summary">壁紙に合わせたダイナミックカラーを Muse 全体に適用します。選択したチャットテーマは保持されます。</string>
+    <string name="material_colors_summary">壁紙に合わせたダイナミックカラーを Muse 全体とウィジェットに適用します。選択したチャットテーマは保持されます。ウィジェットには Muse の再起動後に反映されます。</string>
     <string name="name_page_title">名前と動作状況</string>
     <string name="name_page_summary">表示、重なり順、透明度</string>
     <string name="hide_name_title">エージェント名を非表示</string>

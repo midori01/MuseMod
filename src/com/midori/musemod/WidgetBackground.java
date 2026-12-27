@@ -26,7 +26,7 @@ final class WidgetBackground {
                     boolean outer = color == container;
                     int transparency = outer ? MainHook.pref(SettingsActivity.KEY_WIDGET_TRANSPARENCY, 0) : 0;
                     boolean dynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                        && MainHook.pref(SettingsActivity.KEY_WIDGET_COLORS, false);
+                        && MainHook.pref(SettingsActivity.KEY_MATERIAL_COLORS, false);
                     if (transparency == 0 && !dynamic || !dayNight.getDeclaringClass().isInstance(color)) return;
                     try {
                         long day = dayField.getLong(color), night = nightField.getLong(color);
