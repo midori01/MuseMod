@@ -2,13 +2,23 @@ package com.midori.musemod;
 
 import android.R.color;
 import android.app.Activity;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.content.res.Resources;
 import android.os.Build;
+import android.widget.ImageView;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 final class MaterialColors {
     private static final int[][] IDS = {
@@ -29,8 +39,9 @@ final class MaterialColors {
             color.system_accent1_1000},
         {color.system_accent2_100, color.system_accent2_700, color.system_accent2_900}
     };
-    private static Object colors;
-    private static Method set;
+    private static final String MATERIAL = "musemod-material";
+    private static Object available, colors;
+    private static Method get, set;
 
     private final int[][] stops;
     private final Object light, dark, theme, transcript;
@@ -45,7 +56,40 @@ final class MaterialColors {
         this.transcript = transcript;
     }
 
-    static void install(ClassLoader loader) {
+    private static SharedPreferences local() throws ReflectiveOperationException {
+        return Hooks.app().getSharedPreferences(MATERIAL, Context.MODE_PRIVATE);
+    }
+
+    static boolean enabled() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false;
+        boolean setting = MainHook.pref(SettingsActivity.KEY_MATERIAL_COLORS, false);
+        try {
+            SharedPreferences prefs = local();
+            if (prefs.getLong(SettingsActivity.KEY_MATERIAL_SET, 0) > MainHook.prefTime(SettingsActivity.KEY_MATERIAL_SET))
+                return prefs.getBoolean(SettingsActivity.KEY_MATERIAL_COLORS, false);
+        } catch (Throwable ignored) {
+        }
+        return setting;
+    }
+
+    static void select(boolean on) {
+        try {
+            // Stays the latest choice even if the clock was set back.
+            long time = Math.max(System.currentTimeMillis(), MainHook.prefTime(SettingsActivity.KEY_MATERIAL_SET) + 1);
+            local().edit().putBoolean(SettingsActivity.KEY_MATERIAL_COLORS, on)
+                .putLong(SettingsActivity.KEY_MATERIAL_SET, time).apply();
+            apply();
+            DrawerEntry.refresh();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Hooks.fail("materialPicker", e);
+        }
+    }
+
+    private static void apply() throws ReflectiveOperationException {
+        set.invoke(colors, enabled() ? get.invoke(available) : null);
+    }
+
+    static void install(MainHook module, ClassLoader loader) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
         Hooks.install(SettingsActivity.KEY_MATERIAL_COLORS, "materialColors", () -> {
             Hooks.require("materialColors", "composePref", "chatText");
@@ -62,11 +106,12 @@ final class MaterialColors {
             Object light = Hooks.getStaticObjectField(locals, defaults[0]);
             Object dark = Hooks.getStaticObjectField(locals, defaults[1]);
             Method collect = Hooks.method("chatCollect");
-            Method get = collect.getReturnType().getMethod("getValue");
+            get = collect.getReturnType().getMethod("getValue");
             Constructor<?> snapshot = Hooks.constructor("prefState");
             Object policy = Hooks.getStaticObjectField(Hooks.findClass(Hooks.targets.getProperty("prefPolicy"), loader),
                 Hooks.targets.getProperty("prefPolicyField"));
             set = Hooks.method("prefSet");
+            available = snapshot.newInstance(policy, null);
             colors = snapshot.newInstance(policy, null);
 
             // Both the root theme and nested light/dark overrides provide this local.
@@ -187,7 +232,7 @@ final class MaterialColors {
                 });
             });
 
-            // Only substitute the display state. The picker and identity provider keep the real theme.
+            // Only substitute the display state. The identity provider keeps the real theme.
             ThreadLocal<Boolean> collecting = new ThreadLocal<>();
             Hooks.Callback content = new Hooks.Callback() {
                 protected void before(Hooks.Param param) {
@@ -236,11 +281,7 @@ final class MaterialColors {
                 protected void before(Hooks.Param param) {
                     Activity a = (Activity) param.thisObject;
                     try {
-                        MaterialColors current = (MaterialColors) get.invoke(colors);
-                        if (!MainHook.pref(SettingsActivity.KEY_MATERIAL_COLORS, false)) {
-                            if (current != null) clear();
-                            return;
-                        }
+                        MaterialColors current = (MaterialColors) get.invoke(available);
                         int[][] stops = new int[IDS.length][];
                         for (int i = 0; i < IDS.length; i++) {
                             stops[i] = new int[IDS[i].length];
@@ -254,13 +295,126 @@ final class MaterialColors {
                                 packed(secondary[0]), packed(secondary[1]), packed(raised[3]), packed(raised[10]),
                                 packed(secondary[2]), packed(secondary[0]), packed(neutral[11]), packed(neutral[3]),
                                 unspecified, custom, null, null, null, null);
-                            set.invoke(colors, new MaterialColors(stops, palette.tint(light, stops), palette.tint(dark, stops),
+                            set.invoke(available, new MaterialColors(stops, palette.tint(light, stops), palette.tint(dark, stops),
                                 theme, snapshot.newInstance(policy, theme)));
                         }
+                        apply();
                     } catch (ReflectiveOperationException | RuntimeException e) {
                         fail(e);
                     }
                 }
+            });
+
+            Hooks.install(SettingsActivity.KEY_MATERIAL_COLORS, "materialPicker", () -> {
+                Hooks.require("materialPicker", "drawerEntry");
+                Copy pickerState = new Copy("pickerState");
+                Constructor<?> option = Hooks.constructor("pickerOption");
+                Method pickerContent = Hooks.method("pickerContent");
+                Method row = Hooks.method("pickerRow");
+                Method swatch = Hooks.method("pickerSwatch");
+                Method view = Hooks.method("androidView");
+                Object unit = Hooks.getStaticObjectField(Hooks.findClass("kotlin.Unit", loader), "INSTANCE");
+                ApplicationInfo app = module.getModuleApplicationInfo();
+                Object factory = Proxy.newProxyInstance(loader, new Class<?>[]{view.getParameterTypes()[2]}, (proxy, m, args) -> {
+                    switch (m.getName()) {
+                        case "invoke":
+                            Context context = (Context) args[0];
+                            ImageView icon = new ImageView(context);
+                            try {
+                                icon.setImageDrawable(context.getPackageManager().getResourcesForApplication(app)
+                                    .getDrawable(R.drawable.ic_palette, null));
+                            } catch (PackageManager.NameNotFoundException | Resources.NotFoundException e) {
+                                Hooks.fail("materialPicker", e);
+                            }
+                            return icon;
+                        case "equals": return proxy == args[0];
+                        case "hashCode": return System.identityHashCode(proxy);
+                        default: return "Material";
+                    }
+                });
+
+                // The swatch receives the description but not the id. Give our option a distinct string instance.
+                String label = new String("Material");
+                ThreadLocal<Object> drawing = new ThreadLocal<>();
+                if (!module.deoptimize(swatch)) throw new IllegalStateException("cannot deoptimize " + swatch);
+                Hooks.hook(swatch, new Hooks.Callback() {
+                    protected void before(Hooks.Param param) throws ReflectiveOperationException {
+                        if (param.args[1] != label) return;
+                        MaterialColors current = (MaterialColors) get.invoke(available);
+                        param.args[4] = packed(current.stops[2][7]);
+                        drawing.set(param.args[0]);
+                    }
+
+                    protected void after(Hooks.Param param) {
+                        drawing.remove();
+                    }
+                });
+                Hooks.hook(Hooks.method("pickerFill"), new Hooks.Callback() {
+                    protected void after(Hooks.Param param) throws ReflectiveOperationException {
+                        if (drawing.get() == param.args[0]) view.invoke(null, param.args[0], null, factory, null, 0, 6);
+                    }
+                });
+
+                // Keep the wrapper with the display list so row restarts reuse it and ordinary lists stay untouched.
+                class Options extends ArrayList<Object> {
+                    Object onSelect;
+                }
+                Hooks.hook(row, new Hooks.Callback() {
+                    protected void before(Hooks.Param param) {
+                        if (!(param.args[3] instanceof Options)) return;
+                        Options options = (Options) param.args[3];
+                        Object click = param.args[4];
+                        if (options.onSelect == null) {
+                            options.onSelect = Proxy.newProxyInstance(loader, new Class<?>[]{row.getParameterTypes()[4]},
+                                (proxy, m, args) -> {
+                                    if (m.getName().equals("equals")) return proxy == args[0];
+                                    if (m.getName().equals("invoke")) {
+                                        boolean material = MATERIAL.equals(args[0]);
+                                        select(material);
+                                        if (material) return unit;
+                                    }
+                                    try {
+                                        return m.invoke(click, args);
+                                    } catch (InvocationTargetException e) {
+                                        throw e.getCause();
+                                    }
+                                });
+                        }
+                        param.args[4] = options.onSelect;
+                    }
+                });
+
+                // The preview remembers the theme by id and list, then passes this same State to the row.
+                ThreadLocal<Boolean> picking = new ThreadLocal<>();
+                Hooks.hook(collect, new Hooks.Callback() {
+                    protected void after(Hooks.Param param) {
+                        if (picking.get() == null) return;
+                        picking.remove();
+                        try {
+                            Object original = get.invoke(param.getResult());
+                            MaterialColors current = (MaterialColors) get.invoke(available);
+                            if (current == null || !pickerState.ctor.getDeclaringClass().isInstance(original)) return;
+                            Object[] args = pickerState.read(original);
+                            Options options = new Options();
+                            options.addAll((List<?>) args[0]);
+                            options.add(option.newInstance(MATERIAL, label, current.theme));
+                            args[0] = options;
+                            if (get.invoke(colors) != null) args[1] = MATERIAL;
+                            param.setResult(snapshot.newInstance(policy, pickerState.ctor.newInstance(args)));
+                        } catch (ReflectiveOperationException | RuntimeException e) {
+                            Hooks.fail("materialPicker", e);
+                        }
+                    }
+                });
+                Hooks.hook(pickerContent, new Hooks.Callback() {
+                    protected void before(Hooks.Param param) {
+                        picking.set(true);
+                    }
+
+                    protected void after(Hooks.Param param) {
+                        picking.remove();
+                    }
+                });
             });
         });
     }
@@ -278,13 +432,9 @@ final class MaterialColors {
         return rgb;
     }
 
-    private static void clear() throws ReflectiveOperationException {
-        set.invoke(colors, (Object) null);
-    }
-
     private static void fail(Exception e) {
         try {
-            clear();
+            set.invoke(colors, (Object) null);
         } catch (ReflectiveOperationException | RuntimeException ex) {
             e.addSuppressed(ex);
         }

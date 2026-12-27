@@ -95,7 +95,7 @@ public class MainHook extends XposedModule {
         Prompts.install(classLoader);
         hookCallButton(classLoader);
         ChatText.install(this, classLoader);
-        MaterialColors.install(classLoader);
+        MaterialColors.install(this, classLoader);
         hookTabs(classLoader);
         Navigation.install(classLoader);
         PillText.install(classLoader);
@@ -125,7 +125,7 @@ public class MainHook extends XposedModule {
         String version = null;
         try {
             Field code = ApplicationInfo.class.getField("longVersionCode");
-            version = "19-" + code.getLong(app) + "-" + code.getLong(module);
+            version = "20-" + code.getLong(app) + "-" + code.getLong(module);
             try (InputStream in = Files.newInputStream(file.toPath())) {
                 Properties cached = new Properties();
                 cached.load(in);

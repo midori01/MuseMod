@@ -96,6 +96,7 @@ public class SettingsActivity extends Activity {
     static final String KEY_HIDE_CALL = "hide_call_button";
     static final String KEY_CHAT_TEXT_SIZE = "chat_text_size";
     static final String KEY_MATERIAL_COLORS = "material_colors";
+    static final String KEY_MATERIAL_SET = "material_colors_set";
     static final String KEY_HIDE_TABS = "hide_tabs";
     static final String KEY_HIDDEN_TABS = "hidden_tabs";
     static final String KEY_HIDE_MENU = "hide_menu_button";
@@ -130,6 +131,7 @@ public class SettingsActivity extends Activity {
     };
 
     private Switch iconSwitch;
+    private Runnable materialBinder;
     private final List<Runnable> binders = new ArrayList<>();
     private SharedPreferences prefs;
     private TextView status, hooks, stop, usageState, tabsState;
@@ -632,7 +634,7 @@ public class SettingsActivity extends Activity {
         toggle.setChecked(def);
         toggle.setEnabled(false);
         if (key.equals(KEY_APP_ICON)) iconSwitch = toggle;
-        bind(() -> {
+        Runnable binder = () -> {
             boolean checked = prefs.getBoolean(key, def);
             toggle.setOnCheckedChangeListener(null);
             toggle.setChecked(checked);
@@ -640,6 +642,9 @@ public class SettingsActivity extends Activity {
             toggle.setOnCheckedChangeListener((v, isChecked) -> {
                 SharedPreferences.Editor editor = prefs.edit().putBoolean(key, isChecked);
                 if (key.equals(KEY_USAGE_REMAINING)) editor.putLong(KEY_REMAINING_SET, System.currentTimeMillis());
+                if (key.equals(KEY_MATERIAL_COLORS)) {
+                    editor.putLong(KEY_MATERIAL_SET, Math.max(System.currentTimeMillis(), prefs.getLong(KEY_MATERIAL_SET, 0) + 1));
+                }
                 editor.apply();
                 if (key.equals(KEY_AVATAR_CHROMA_KEY) || key.equals(KEY_MATERIAL_COLORS)) checkRestart();
                 if (key.equals(KEY_APP_ICON)) {
@@ -652,7 +657,9 @@ public class SettingsActivity extends Activity {
             row.setOnClickListener(v -> {
                 if (toggle.isEnabled()) toggle.toggle();
             });
-        });
+        };
+        if (key.equals(KEY_MATERIAL_COLORS)) materialBinder = binder;
+        bind(binder);
         row.addView(toggle);
         return row;
     }
@@ -951,7 +958,7 @@ public class SettingsActivity extends Activity {
             null, new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context context, Intent intent) {
-                    showHooks(getResultData());
+                    if (!isFinishing() && !isDestroyed()) showHooks(getResultData());
                 }
             }, null, RESULT_OK, null, null);
     }
@@ -962,9 +969,22 @@ public class SettingsActivity extends Activity {
             List<String> listed = listedTabs();
             state.edit().putString("hooks", answer).apply();
             try {
+                JSONObject reply = new JSONObject(answer);
                 // Missing while the tab bar is hidden, so keep the last known list.
-                JSONArray tabs = new JSONObject(answer).optJSONArray("tabs");
+                JSONArray tabs = reply.optJSONArray("tabs");
                 if (tabs != null) state.edit().putString("tabs", tabs.join(",").replace("\"", "")).apply();
+                JSONObject material = reply.optJSONObject("material");
+                if (material != null) {
+                    boolean on = material.getBoolean("on");
+                    long time = material.getLong("time");
+                    bind(() -> {
+                        if (!isDestroyed() && time > prefs.getLong(KEY_MATERIAL_SET, 0)) {
+                            prefs.edit().putBoolean(KEY_MATERIAL_COLORS, on).putLong(KEY_MATERIAL_SET, time).apply();
+                            if (materialBinder != null) materialBinder.run();
+                            checkRestart();
+                        }
+                    });
+                }
             } catch (JSONException ignored) {
             }
             updateStates();

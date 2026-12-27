@@ -33,9 +33,12 @@ no longer opens the floating window. The call goes on in the background.
 
 **Material colors** (off by default, Android 12+). Muse uses dynamic colors
 from your wallpaper throughout the app, including chat bubbles, in light and
-dark mode. Your chosen chat theme returns when you turn the option off.
-Return to Muse to apply a change. The home screen widgets use the same colors
-for their background, buttons and cards after you restart Muse.
+dark mode. Your chosen chat theme returns when you turn the option off. You can
+also pick the Material swatch at the end of the chat theme row in Muse's
+Settings > Appearance; picking another color there turns the option off. The
+switch here follows when you open MuseMod while Muse is running. Return to Muse
+to apply a change made here. The home screen widgets use the same colors for
+their background, buttons and cards after you restart Muse.
 
 **Widget transparency** (0% by default). Fades the background of the widgets up
 to fully transparent. Buttons, avatars and cards stay solid. The avatar widget

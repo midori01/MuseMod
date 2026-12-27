@@ -20,7 +20,6 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
-import android.os.Build;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -138,7 +137,7 @@ final class DrawerEntry {
         boolean dark = (context.getResources().getConfiguration().uiMode
             & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         int accent = dark ? 0xff8ab4f8 : 0xff1a73e8, idle = dark ? 0x40ffffff : 0x12000000;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MainHook.pref(SettingsActivity.KEY_MATERIAL_COLORS, false)) {
+        if (MaterialColors.enabled()) {
             accent = context.getColor(dark ? android.R.color.system_accent1_200 : android.R.color.system_accent1_600);
             idle = context.getColor(dark ? android.R.color.system_accent2_700 : android.R.color.system_accent2_100);
         }

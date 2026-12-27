@@ -386,6 +386,27 @@ final class Targets {
             .forEach(type -> copyFields("palette." + type.getName(), type));
 
         group("materialButtons", () -> materialButtons(palette, content.getParamTypeNames().get(0), theme.getParamTypeNames().get(12)));
+        group("materialPicker", () -> materialPicker(collect, content.getParamTypeNames().get(1), theme.getClassName()));
+    }
+
+    private void materialPicker(MethodData collect, String modifier, String theme) {
+        String composer = collect.getParamTypeNames().get(0);
+        MethodData row = method("pickerRow", lambda(2, "$selectedThemeId", "$themeOptions", "$onSelect")
+            .flatMap(m -> m.getInvokes().stream()).filter(m -> m.getParamCount() == 7
+                && m.getParamTypeNames().get(4).equals(FUNCTION)));
+        MethodData content = method("pickerContent", row.getDeclaredClass().getMethods().stream()
+            .filter(m -> params(m, composer, "int") && m.getInvokes().contains(collect)
+                && m.getInvokes().stream().anyMatch(i -> i.getReturnTypeName().equals(theme))));
+        ClassData state = one("theme options", fields(content).filter(f -> f.getTypeName().equals("java.util.List")))
+            .getDeclaredClass();
+        copyFields("pickerState", state);
+        method("pickerOption", fields(row).filter(f -> f.getTypeName().equals(theme))
+            .flatMap(f -> f.getDeclaredClass().getMethods().stream())
+            .filter(m -> m.getName().equals("<init>") && params(m, "java.lang.String", "java.lang.String", theme)));
+        MethodData swatch = method("pickerSwatch", row.getInvokes().stream()
+            .filter(m -> params(m, composer, "java.lang.String", "kotlin.jvm.functions.Function0", "int", "long", "boolean")));
+        method("pickerFill", swatch.getInvokes().stream()
+            .filter(m -> params(m, composer, modifier, "long") && m.getReturnTypeName().equals("void")));
     }
 
     private void materialSearch() {

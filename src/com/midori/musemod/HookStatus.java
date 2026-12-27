@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -51,9 +52,16 @@ final class HookStatus {
                     return;
                 }
                 try {
-                    setResultData(new JSONObject().put("module", module)
+                    JSONObject reply = new JSONObject().put("module", module)
                         .put("muse", muse(context).getLongVersionCode()).put("hooks", Hooks.report())
-                        .put("tabs", Navigation.tabs == null ? null : new JSONArray(Navigation.tabs)).toString());
+                        .put("tabs", Navigation.tabs == null ? null : new JSONArray(Navigation.tabs));
+                    SharedPreferences material = context.getSharedPreferences("musemod-material", Context.MODE_PRIVATE);
+                    if (material.contains(SettingsActivity.KEY_MATERIAL_SET)) {
+                        reply.put("material", new JSONObject()
+                            .put("on", material.getBoolean(SettingsActivity.KEY_MATERIAL_COLORS, false))
+                            .put("time", material.getLong(SettingsActivity.KEY_MATERIAL_SET, 0)));
+                    }
+                    setResultData(reply.toString());
                 } catch (JSONException | PackageManager.NameNotFoundException e) {
                     Hooks.log("hook status unavailable: " + e);
                 }
