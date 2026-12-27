@@ -52,6 +52,8 @@ final class UsageIndicator {
         "[(\uFF08][^)\uFF09\\d]*([0-9]+(?:[.,][0-9]+)*)[\\s\\p{Zs}]*([a-zA-Z]+\\.?|[\u4e07\u842c\u5104\u4ebf\u5146])?[^)\uFF09]*[)\uFF09]");
     private static final long TOKENS_PER_CREDIT = 25;
     private static final long REFRESH_INTERVAL_MS = 60_000;
+    private static final long RETRY_INTERVAL_MS = 5_000;
+    private static final Runnable RETRY = UsageIndicator::update;
     private static final long SLIDE_MS = 300;
     private static final Interpolator SLIDE = new PathInterpolator(0.2f, 0f, 0f, 1f);
 
@@ -223,7 +225,13 @@ final class UsageIndicator {
         TextView view = label;
         if (view == null) return;
         try {
-            Object details = visible() && !((Activity) view.getContext()).isInPictureInPictureMode() ? details() : null;
+            boolean shown = view.getWindowVisibility() == View.VISIBLE && visible() && !((Activity) view.getContext()).isInPictureInPictureMode();
+            Object details = shown ? details() : null;
+            view.removeCallbacks(RETRY);
+            if (shown && details == null) {
+                long wait = refreshedAt + RETRY_INTERVAL_MS - SystemClock.uptimeMillis();
+                view.postDelayed(RETRY, wait > 0 ? wait : RETRY_INTERVAL_MS);
+            }
             Integer week = details != null ? (Integer) weekField.get(details) : null;
             Integer extra = details != null ? (Integer) extraField.get(details) : null;
             if (week == null && extra == null) {
@@ -313,7 +321,8 @@ final class UsageIndicator {
             refreshedAt = 0;
         }
         long now = SystemClock.uptimeMillis();
-        if (refreshedAt == 0 || now - refreshedAt > REFRESH_INTERVAL_MS) {
+        long interval = subscription.invoke(repository) == null ? RETRY_INTERVAL_MS : REFRESH_INTERVAL_MS;
+        if (refreshedAt == 0 || now - refreshedAt >= interval) {
             refreshedAt = now;
             refresh.invoke(repository);
         }

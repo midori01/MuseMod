@@ -88,12 +88,14 @@ public class MainHook extends XposedModule {
             });
         });
         hookWidget();
+        WidgetBackground.install(classLoader);
         hookAskBarAvatarCircle(classLoader);
         UsageIndicator.install(classLoader);
         Upsell.install(classLoader);
         Prompts.install(classLoader);
         hookCallButton(classLoader);
         ChatText.install(this, classLoader);
+        MaterialColors.install(classLoader);
         hookTabs(classLoader);
         Navigation.install(classLoader);
         PillText.install(classLoader);
@@ -123,7 +125,7 @@ public class MainHook extends XposedModule {
         String version = null;
         try {
             Field code = ApplicationInfo.class.getField("longVersionCode");
-            version = "14-" + code.getLong(app) + "-" + code.getLong(module);
+            version = "19-" + code.getLong(app) + "-" + code.getLong(module);
             try (InputStream in = Files.newInputStream(file.toPath())) {
                 Properties cached = new Properties();
                 cached.load(in);

@@ -134,6 +134,13 @@ final class Hooks {
         });
     }
 
+    static void deoptimize(String name, String prefix) throws ReflectiveOperationException {
+        for (int i = 0; targets.getProperty(prefix + i) != null; i++) {
+            Executable caller = member(prefix + i);
+            if (!module.deoptimize(caller)) fail(name, new IllegalStateException("cannot deoptimize " + caller));
+        }
+    }
+
     static Class<?> findClass(String name, ClassLoader cl) {
         try {
             return Class.forName(name, false, cl);

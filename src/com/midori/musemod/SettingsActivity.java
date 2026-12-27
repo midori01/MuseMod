@@ -74,6 +74,8 @@ import io.github.libxposed.service.XposedServiceHelper;
 public class SettingsActivity extends Activity {
     static final String PREFS = "settings";
     static final String KEY_TRANSPARENT_WIDGETS = "transparent_widgets";
+    static final String KEY_WIDGET_COLORS = "wallpaper_widget_colors";
+    static final String KEY_WIDGET_TRANSPARENCY = "widget_transparency";
     static final String KEY_USAGE_INDICATOR = "usage_indicator";
     static final String KEY_USAGE_REMAINING = "usage_remaining";
     static final String KEY_REMAINING_SET = "usage_remaining_set";
@@ -94,6 +96,7 @@ public class SettingsActivity extends Activity {
     private static final String THEME_ICON = "/data/system/theme_magic/customized_icons/" + MainHook.TARGET_PKG + ".png";
     static final String KEY_HIDE_CALL = "hide_call_button";
     static final String KEY_CHAT_TEXT_SIZE = "chat_text_size";
+    static final String KEY_MATERIAL_COLORS = "material_colors";
     static final String KEY_HIDE_TABS = "hide_tabs";
     static final String KEY_HIDDEN_TABS = "hidden_tabs";
     static final String KEY_HIDE_MENU = "hide_menu_button";
@@ -131,6 +134,9 @@ public class SettingsActivity extends Activity {
     private final List<Runnable> binders = new ArrayList<>();
     private SharedPreferences prefs;
     private TextView status, hooks, stop, usageState, tabsState;
+    private final Runnable restartCheck = this::checkRestart;
+    private String checkedOptions;
+    private int restartChecks;
     private FrameLayout root;
     private View detail;
     private final Map<Integer, View> navTiles = new LinkedHashMap<>();
@@ -253,8 +259,18 @@ public class SettingsActivity extends Activity {
                 R.string.hide_call_title, R.string.hide_call_summary),
             sliderTile(KEY_CHAT_TEXT_SIZE, 100, 80, 150, 5, R.drawable.ic_format_size,
                 R.string.chat_text_title, R.string.chat_text_summary, value -> value + "%"),
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                ? toggleTile(KEY_MATERIAL_COLORS, false, R.drawable.ic_palette,
+                    R.string.material_colors_title, R.string.material_colors_summary)
+                : null,
             toggleTile(KEY_AGENT_FILES, false, R.drawable.ic_folder,
-                R.string.agent_files_title, R.string.agent_files_summary));
+                R.string.agent_files_title, R.string.agent_files_summary),
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                ? toggleTile(KEY_WIDGET_COLORS, false, R.drawable.ic_widgets,
+                    R.string.wallpaper_widget_colors_title, R.string.wallpaper_widget_colors_summary)
+                : null,
+            sliderTile(KEY_WIDGET_TRANSPARENCY, 0, 0, 100, 5, R.drawable.ic_opacity,
+                R.string.widget_transparency_title, R.string.widget_transparency_summary, value -> value + "%"));
 
         second.addView(sectionTitle(R.string.section_blocking));
         group(second,
@@ -630,7 +646,7 @@ public class SettingsActivity extends Activity {
                 SharedPreferences.Editor editor = prefs.edit().putBoolean(key, isChecked);
                 if (key.equals(KEY_USAGE_REMAINING)) editor.putLong(KEY_REMAINING_SET, System.currentTimeMillis());
                 editor.apply();
-                if (key.equals(KEY_AVATAR_CHROMA_KEY)) checkRestart(isChecked);
+                if (key.equals(KEY_AVATAR_CHROMA_KEY) || key.equals(KEY_WIDGET_COLORS)) checkRestart();
                 if (key.equals(KEY_APP_ICON)) {
                     if (isChecked) requestAvatar(true);
                     else if (isNative(launcher())) saveThemeIcon(null, true);
@@ -684,6 +700,10 @@ public class SettingsActivity extends Activity {
                     value.setText(format.apply(now));
                     describe(bar, value.getText());
                     prefs.edit().putInt(key, now).apply();
+                    if (key.equals(KEY_WIDGET_TRANSPARENCY)) {
+                        stop.removeCallbacks(restartCheck);
+                        stop.postDelayed(restartCheck, 300);
+                    }
                 }
 
                 @Override
@@ -746,20 +766,22 @@ public class SettingsActivity extends Activity {
 
         status = text("", 13, android.R.attr.textColorSecondary);
         status.setMaxLines(2);
+        status.setPadding(dp(12), 0, dp(12), 0);
         stop = chip(getString(R.string.force_stop));
         stop.setOnClickListener(v -> forceStopMuse());
         LinearLayout bottom = new LinearLayout(this);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
-        bottom.setPadding(dp(4), dp(12), 0, 0);
+        bottom.setPadding(0, dp(12), 0, 0);
         hooks = text("", 13, android.R.attr.textColorSecondary);
-        hooks.setPadding(0, dp(8), 0, dp(8));
+        hooks.setPadding(dp(12), dp(8), dp(12), dp(8));
         hooks.setBackground(new RippleDrawable(ColorStateList.valueOf(attrColor(android.R.attr.colorControlHighlight)),
-            null, round(0xFFFFFFFF, dp(8))));
+            null, round(0xFFFFFFFF, dp(18))));
         hooks.setVisibility(View.GONE);
         LinearLayout states = new LinearLayout(this);
         states.setOrientation(LinearLayout.VERTICAL);
         states.addView(status);
-        states.addView(hooks);
+        states.addView(hooks, new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
         statusLp.rightMargin = dp(8);
         bottom.addView(states, statusLp);
@@ -923,7 +945,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (framework != null) checkRestart(null);
+        if (framework != null) checkRestart();
         checkHooks();
     }
 
@@ -1028,9 +1050,12 @@ public class SettingsActivity extends Activity {
     private Map<String, String> featureTitles() {
         Map<String, String> titles = new LinkedHashMap<>();
         titles.put(KEY_TRANSPARENT_WIDGETS, getString(R.string.transparent_widgets_title));
+        titles.put(KEY_WIDGET_TRANSPARENCY, (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            ? getString(R.string.wallpaper_widget_colors_title) + " / " : "") + getString(R.string.widget_transparency_title));
         titles.put(KEY_AVATAR_CHROMA_KEY, getString(R.string.avatar_chroma_key_title));
         titles.put(KEY_AVATAR_CORNER, getString(R.string.avatar_corner_title));
         titles.put(KEY_CHAT_TEXT_SIZE, getString(R.string.chat_text_title));
+        titles.put(KEY_MATERIAL_COLORS, getString(R.string.material_colors_title));
         titles.put(KEY_HIDE_NAME, getString(R.string.hide_name_title) + " / " + getString(R.string.hide_activity_title));
         titles.put(KEY_NAME_IN_FRONT, getString(R.string.name_in_front_title));
         titles.put(KEY_NAME_TRANSPARENCY, getString(R.string.name_transparency_title));
@@ -1048,21 +1073,27 @@ public class SettingsActivity extends Activity {
         return titles;
     }
 
-    // Muse needs a restart when it still runs an older module, or when the
-    // avatar option was turned on after its process started.
+    // Muse needs a restart when it still runs an older module, or when one of
+    // the options in restartOptions() differs from when its process started.
     private void connect(XposedService bound) {
         new Thread(() -> {
             try {
                 framework = getString(R.string.status_active, bound.getFrameworkName(), bound.getFrameworkVersion(), bound.getApiVersion());
-                checkRestart(null);
                 load(bound.getRemotePreferences(PREFS));
+                runOnUiThread(this::checkRestart);
                 runOnUiThread(this::checkHooks);
             } catch (XposedService.ServiceException ignored) {
             }
         }).start();
     }
 
-    private void checkRestart(Boolean avatar) {
+    private String restartOptions() {
+        return prefs.getBoolean(KEY_AVATAR_CHROMA_KEY, false) + "," + prefs.getBoolean(KEY_WIDGET_COLORS, false)
+            + "," + prefs.getInt(KEY_WIDGET_TRANSPARENCY, 0);
+    }
+
+    private void checkRestart() {
+        int check = ++restartChecks;
         new Thread(() -> {
             boolean stale = false;
             int pid = 0;
@@ -1071,19 +1102,20 @@ public class SettingsActivity extends Activity {
                     if (target.getProcessName().equals(MainHook.TARGET_PKG)) pid = target.getPid();
                     if (target.getProcessName().startsWith(MainHook.TARGET_PKG)) stale |= target.getState() == HookedTarget.State.STALE;
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable e) {
+                return;
             }
             int muse = pid;
             boolean old = stale;
             runOnUiThread(() -> {
+                if (prefs == null || check != restartChecks) return;
                 SharedPreferences state = getPreferences(MODE_PRIVATE);
-                int changed = state.getInt("avatar_pid", 0);
-                if (avatar != null && muse != 0) {
-                    int now = avatar ? muse : -muse;
-                    changed = changed == -now ? 0 : now;
-                    state.edit().putInt("avatar_pid", changed).apply();
+                String options = restartOptions();
+                if (muse != 0 && muse != state.getInt("restart_pid", 0)) {
+                    state.edit().putInt("restart_pid", muse).putString("restart_options", checkedOptions).apply();
                 }
-                boolean restart = old || muse != 0 && changed == muse;
+                checkedOptions = options;
+                boolean restart = old || muse != 0 && !options.equals(state.getString("restart_options", options));
                 highlight(stop, restart);
                 setStatus(status, restart ? getString(R.string.status_restart) : framework, restart ? 0xFFF9AB00 : 0xFF34A853);
             });
@@ -1303,7 +1335,7 @@ public class SettingsActivity extends Activity {
             runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_SHORT).show());
             // LSPosed drops the old process a moment later.
             stop.postDelayed(() -> {
-                if (framework != null) checkRestart(null);
+                if (framework != null) checkRestart();
             }, 1000);
         }).start();
     }
@@ -1326,6 +1358,7 @@ public class SettingsActivity extends Activity {
         }
         runOnUiThread(() -> {
             prefs = remote;
+            checkedOptions = restartOptions();
             binders.forEach(Runnable::run);
             binders.clear();
         });

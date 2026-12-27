@@ -24,8 +24,14 @@
     <string name="section_updates">更新</string>
     <string name="transparent_widgets_title">透明小工具頭像</string>
     <string name="transparent_widgets_summary">移除小工具頭像背後的純色背景。</string>
+    <string name="wallpaper_widget_colors_title">Material 小工具配色</string>
+    <string name="wallpaper_widget_colors_summary">使用從牆紙擷取的動態色彩，重新啟動 Muse 後生效。</string>
+    <string name="widget_transparency_title">小工具透明度</string>
+    <string name="widget_transparency_summary">只淡化小工具背景，重新啟動 Muse 後生效。</string>
     <string name="chat_text_title">對話文字大小</string>
     <string name="chat_text_summary">依系統字體大小縮放對話文字。</string>
+    <string name="material_colors_title">Material 配色</string>
+    <string name="material_colors_summary">Muse 的所有畫面均使用從牆紙擷取的動態色彩。已選的對話主題會保留。</string>
     <string name="name_page_title">名稱和狀態</string>
     <string name="name_page_summary">顯示、層級與透明度</string>
     <string name="hide_name_title">隱藏角色名稱</string>

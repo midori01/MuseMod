@@ -31,6 +31,18 @@ no longer opens the floating window. The call goes on in the background.
 **Chat text size** (100% by default). Adjust message and composer text from
 80% to 150% of the system font scale. Return to the chat to apply the change.
 
+**Material colors** (off by default, Android 12+). Muse uses dynamic colors
+from your wallpaper throughout the app, including chat bubbles, in light and
+dark mode. Your chosen chat theme returns when you turn the option off.
+Return to Muse to apply a change.
+
+**Material widget colors** (off by default, Android 12+). Muse's home screen
+widgets use the same dynamic colors for their background, buttons and cards.
+
+**Widget transparency** (0% by default). Fades the background of the widgets up
+to fully transparent. Buttons, avatars and cards stay solid. The avatar widget
+is only a picture, so neither option changes it. Restart Muse to apply both.
+
 **Usage indicator** (off by default). Shows a small label above the chat
 avatar: a pie with the weekly usage and a star with the extra tokens used, such
 as `34% · ✦ 1%`. **Show remaining** switches to a battery and what is left.

@@ -24,8 +24,14 @@
     <string name="section_updates">업데이트</string>
     <string name="transparent_widgets_title">위젯 아바타 투명화</string>
     <string name="transparent_widgets_summary">위젯 아바타 뒤 단색 배경을 제거합니다.</string>
+    <string name="wallpaper_widget_colors_title">Material 위젯 색상</string>
+    <string name="wallpaper_widget_colors_summary">배경화면에서 추출한 다이내믹 색상을 사용합니다. Muse를 다시 시작하면 적용됩니다.</string>
+    <string name="widget_transparency_title">위젯 투명도</string>
+    <string name="widget_transparency_summary">위젯 배경만 흐려집니다. Muse를 다시 시작하면 적용됩니다.</string>
     <string name="chat_text_title">채팅 글자 크기</string>
     <string name="chat_text_summary">시스템 글꼴 기준으로 채팅 글자 크기를 조절합니다.</string>
+    <string name="material_colors_title">Material 색상</string>
+    <string name="material_colors_summary">Muse 전체에 배경화면에서 추출한 다이내믹 색상을 적용합니다. 선택한 채팅 테마는 유지됩니다.</string>
     <string name="name_page_title">이름과 작업 상태</string>
     <string name="name_page_summary">표시, 겹침 순서, 투명도</string>
     <string name="hide_name_title">에이전트 이름 숨기기</string>

@@ -20,6 +20,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -121,8 +122,11 @@ final class DrawerEntry {
     static void refresh() {
         FrameLayout entry = shown.get();
         String update = Updates.available();
-        if (entry == null || Objects.equals(update, shownUpdate)) return;
+        if (entry == null) return;
+        boolean changed = !Objects.equals(update, shownUpdate);
+        // The colors option or the wallpaper may have changed while Muse was in the background.
         show(entry, update);
+        if (!changed) return;
         entry.setAlpha(0f);
         entry.animate().alpha(1f).setDuration(250).start();
     }
@@ -133,7 +137,11 @@ final class DrawerEntry {
         float dp = context.getResources().getDisplayMetrics().density;
         boolean dark = (context.getResources().getConfiguration().uiMode
             & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        int accent = dark ? 0xff8ab4f8 : 0xff1a73e8;
+        int accent = dark ? 0xff8ab4f8 : 0xff1a73e8, idle = dark ? 0x40ffffff : 0x12000000;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && MainHook.pref(SettingsActivity.KEY_MATERIAL_COLORS, false)) {
+            accent = context.getColor(dark ? android.R.color.system_accent1_200 : android.R.color.system_accent1_600);
+            idle = context.getColor(dark ? android.R.color.system_accent2_700 : android.R.color.system_accent2_100);
+        }
         TextView version = (TextView) entry.getChildAt(0), label = (TextView) entry.getChildAt(1);
         version.setText(update == null ? "" : "\u2191 " + update);
         version.setTextColor(accent);
@@ -142,7 +150,7 @@ final class DrawerEntry {
         image.setBounds(0, 0, icon.getWidth(), icon.getHeight());
         label.setCompoundDrawablesRelative(image, null, null, null);
         GradientDrawable surface = new GradientDrawable();
-        surface.setColor(update != null ? accent & 0xffffff | (dark ? 0x38000000 : 0x1f000000) : dark ? 0x40ffffff : 0x12000000);
+        surface.setColor(update != null ? accent & 0xffffff | (dark ? 0x38000000 : 0x1f000000) : idle);
         surface.setCornerRadius(16 * dp);
         label.setBackground(new RippleDrawable(ColorStateList.valueOf(dark ? 0x33ffffff : 0x22000000), surface, null));
     }

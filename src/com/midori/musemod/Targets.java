@@ -39,6 +39,7 @@ final class Targets {
             dex.setThreadNum(2);
             Targets t = new Targets(dex);
             t.group("widget", t::widget);
+            t.group("widgetBackground", t::widgetBackground);
             t.group("ask", t::ask);
             t.group("session", t::session);
             t.group("nav", t::nav);
@@ -69,6 +70,8 @@ final class Targets {
                 .getMethods().stream().filter(m -> m.getParamCount() == 0 && m.getReturnTypeName().equals("boolean")
                     && m.getUsingStrings().contains("voice_announcement_control_exposed"))));
             t.group("chatText", t::chatText);
+            t.group("materialColors", t::materialColors);
+            t.group("materialSearch", t::materialSearch);
             t.group("pillText", t::pillText);
             t.group("pillLayer", t::pillLayer);
             t.group("pillSurface", t::pillSurface);
@@ -139,6 +142,42 @@ final class Targets {
             .filter(m -> params(m, "android.content.Context", "java.lang.String")
                 && m.getReturnTypeName().equals("android.graphics.Bitmap")
                 && m.getInvokes().stream().anyMatch(i -> i.getName().equals("decodeFile"))));
+    }
+
+    private void widgetBackground() {
+        MethodData toString = one("background modifier", find(MethodMatcher.create().name("toString")
+            .usingStrings("BackgroundModifier(colorProvider=")));
+        ClassData modifier = toString.getDeclaredClass();
+        MethodData ctor = one("background modifier constructor", modifier.getMethods().stream()
+            .filter(m -> m.getName().equals("<init>") && m.getParamCount() == 1));
+        String colorProvider = ctor.getParamTypeNames().get(0);
+        MethodData apply = method("widgetBgApply", modifier.getMethods().stream()
+            .filter(m -> Modifier.isStatic(m.getModifiers()) && m.getParamCount() == 2
+                && m.getParamTypeNames().get(1).equals(colorProvider)
+                && m.getReturnTypeName().equals(m.getParamTypeNames().get(0))));
+        String glanceModifier = apply.getReturnTypeName();
+        MethodData container = one("widget container", apply.getCallers().stream()
+            .filter(m -> params(m, glanceModifier) && m.getReturnTypeName().equals(glanceModifier)));
+        FieldData bg = one("widget background color", fields(container)
+            .filter(f -> Modifier.isStatic(f.getModifiers()) && f.getTypeName().equals(colorProvider)));
+        result.setProperty("widgetBgClass", bg.getClassName());
+        result.setProperty("widgetBgField", bg.getName());
+        List<MethodData> callers = Stream.concat(
+            apply.getCallers().stream(),
+            container.getCallers().stream()).distinct().collect(Collectors.toList());
+        for (int i = 0; i < callers.size(); i++) result.setProperty("widgetBgCaller" + i, callers.get(i).getDescriptor());
+
+        MethodData dayNightStr = one("day night color", find(MethodMatcher.create().name("toString")
+            .usingStrings("DayNightColorProvider(day=")));
+        ClassData dayNight = dayNightStr.getDeclaredClass();
+        method("widgetDayNightCtor", dayNight.getMethods().stream()
+            .filter(m -> m.getName().equals("<init>") && params(m, "long", "long")));
+        List<FieldData> stored = fields(dayNightStr)
+            .filter(f -> f.getClassName().equals(dayNight.getName()) && f.getTypeName().equals("long"))
+            .collect(Collectors.toList());
+        if (stored.size() != 2) throw new IllegalStateException("day night color fields");
+        result.setProperty("widgetBgDay", stored.get(0).getName());
+        result.setProperty("widgetBgNight", stored.get(1).getName());
     }
 
     private void ask() {
@@ -299,6 +338,98 @@ final class Targets {
         ClassData sp = one("FontScaling", dp.getInterfaces().stream());
         method("chatDp", dp.getMethods().stream().filter(m -> params(m) && m.getReturnTypeName().equals("float")));
         method("chatSp", sp.getMethods().stream().filter(m -> params(m) && m.getReturnTypeName().equals("float")));
+    }
+
+    private void materialColors() {
+        MethodData mapping = one("chat theme mapping", named("com.facebook.aura.identity.provider.HatchChatThemesResponseJson")
+            .getMethods().stream().filter(m -> fields(m).anyMatch(f -> f.getClassName().endsWith(".HatchChatThemeOptionJson"))));
+        MethodData theme = method("chatTheme", mapping.getInvokes().stream()
+            .filter(m -> m.getDescriptor().contains("-><init>(JJJJJJJJJJJL") && m.getParamCount() == 16));
+        result.setProperty("chatCustom", one("custom theme", fields(mapping).filter(f -> Modifier.isStatic(f.getModifiers())
+            && f.getTypeName().equals(theme.getParamTypeNames().get(11)))).getName());
+        result.setProperty("chatUnspecified", one("unspecified color", fields(mapping).filter(f -> Modifier.isStatic(f.getModifiers())
+            && f.getClassName().equals(theme.getParamTypeNames().get(12)) && f.getTypeName().equals("long"))).getName());
+        MethodData content = method("chatContent", find(MethodMatcher.create().usingStrings("conversation", "primary_session_id"))
+            .filter(m -> m.getParamTypeNames().contains("com.facebook.aura.conversation.viewmodel.HatchConversationViewModel"))
+            .filter(m -> fields(m).anyMatch(f -> f.getTypeName().equals(theme.getClassName()))));
+        ClassData screen = one("chat screen", lambda(2, "$loadedSideChatInfo$delegate", "$viewModel")).getDeclaredClass();
+        String state = one("chat state", screen.getFields().stream().filter(f -> f.getName().equals("$uiState$delegate"))).getTypeName();
+        MethodData collect = method("chatCollect", content.getInvokes().stream().filter(m -> m.getReturnTypeName().equals(state)
+            && m.getParamCount() == 6 && m.getParamTypeNames().get(0).equals(content.getParamTypeNames().get(0))));
+        method("assistContent", lambda(4, "$overlayViewModel", "$screenCapture")
+            .filter(m -> m.getInvokes().contains(collect)));
+        method("transcriptContent", collect.getCallers().stream().filter(m -> m.getParamTypeNames()
+            .contains("com.facebook.aura.partners.voice.calltranscript.keys.VoiceCallTranscriptScreenKey")));
+
+        FieldData selected = one("selected theme", fields(content).filter(f -> f.getTypeName().equals(theme.getClassName())));
+        FieldData background = one("chat background", fields(content).filter(f -> f.getTypeName().equals("long")
+            && !Modifier.isStatic(f.getModifiers()) && !f.getClassName().equals(theme.getClassName())));
+        FieldData local = one("local colors", fields(content).filter(f -> Modifier.isStatic(f.getModifiers())
+            && f.getDeclaredClass().getFields().stream().anyMatch(c -> c.getTypeName().equals(background.getClassName()))));
+        result.setProperty("chatColorLocals", local.getClassName());
+        result.setProperty("chatColorLocal", local.getName());
+        method("materialProvides", find(MethodMatcher.create().paramTypes("java.lang.Object")
+            .declaredClass(ClassMatcher.create().superClass(local.getTypeName()).methodCount(1))));
+        MethodData defaults = one("theme defaults", local.getReaders().stream()
+            .filter(m -> m.getParamTypeNames().contains(background.getClassName()))
+            .flatMap(m -> m.getDeclaredClass().getMethods().stream()).filter(m -> m.getName().equals("<clinit>")));
+        List<String> palettes = fields(defaults).filter(f -> f.getClassName().equals(local.getClassName())
+            && f.getTypeName().equals(background.getClassName())).map(FieldData::getName).collect(Collectors.toList());
+        if (palettes.size() != 2) throw new IllegalStateException("theme palettes");
+        result.setProperty("materialPalettes", String.join(",", palettes));
+
+        List<FieldData> stateFields = copyFields("chatState", selected.getDeclaredClass());
+        result.setProperty("chatStateIndex", String.valueOf(stateFields.indexOf(selected)));
+        List<FieldData> palette = copyFields("chatPalette", background.getDeclaredClass());
+        if (!palette.get(1).equals(background)) throw new IllegalStateException("palette background");
+        palette.stream().filter(f -> f.getDescriptor().endsWith(";")).map(FieldData::getType).distinct()
+            .forEach(type -> copyFields("palette." + type.getName(), type));
+
+        group("materialButtons", () -> materialButtons(palette, content.getParamTypeNames().get(0), theme.getParamTypeNames().get(12)));
+    }
+
+    private void materialSearch() {
+        MethodData bar = one("search bottom bar", find(MethodMatcher.create().usingStrings("hatch-side-panel-settings-button")));
+        MethodData search = one("search field", bar.getInvokes().stream().filter(m -> m.getDescriptor().endsWith("IIIJZZZ)V")));
+        method("searchPill", search.getInvokes().stream().filter(m -> m.getClassName().equals(search.getClassName())
+            && m.getParamCount() == 9 && m.getDescriptor().endsWith("IIJZ)V")));
+        result.setProperty("searchFill", one("search fill", fields(search).filter(f -> f.getClassName().equals(search.getClassName())
+            && f.getTypeName().equals("long"))).getName());
+    }
+
+    private void materialButtons(List<FieldData> palette, String composer, String color) {
+        MethodData elevated = method("elevatedColors", palette.get(3).getReaders().stream()
+            .filter(m -> params(m, composer) && fields(m).anyMatch(palette.get(34)::equals)));
+        method("buttonColors", elevated.getInvokes().stream().filter(m -> m.getName().equals("<init>")
+            && params(m, "long", "long") && m.getClassName().equals(elevated.getReturnTypeName())));
+        MethodData icon = method("iconSurface", elevated.getCallers().stream().filter(m -> m.getParamCount() > 3
+            && m.getParamTypeNames().get(3).equals(color)));
+        result.setProperty("iconColor", one("icon color", fields(icon).filter(f -> f.getClassName().equals(color)
+            && !Modifier.isStatic(f.getModifiers()) && f.getTypeName().equals("long"))).getName());
+        MethodData header = one("header buttons", find(MethodMatcher.create().usingStrings("headerPillOrder")));
+        method("elevatedPill", elevated.getCallers().stream().filter(header.getInvokes()::contains));
+        result.setProperty("headerIcons", one("header icons", lambda(3, "$iconButtons", "$singleButtonTint")).getClassName());
+        ClassData wrapper = one("header lambda", header.getInvokes().stream()
+            .filter(m -> params(m, composer, "java.lang.Object", "int"))).getReturnType();
+        result.setProperty("headerLambda", wrapper.getName());
+        result.setProperty("headerBlock", one("header block", wrapper.getFields().stream()
+            .filter(f -> f.getTypeName().equals("java.lang.Object"))).getName());
+        method("linkButton", find(MethodMatcher.create().usingStrings("AuraIconButton")).filter(m -> m.getParamCount() == 18
+            && m.getParamTypeNames().get(1).equals(composer) && m.getParamTypeNames().get(3).equals(color)
+            && m.getParamTypeNames().get(4).equals(color)));
+    }
+
+    // The switch and date picker have Kotlin default argument masks after their color fields.
+    private List<FieldData> copyFields(String key, ClassData type) {
+        MethodData ctor = method(key, type.getMethods().stream().filter(m -> m.getName().equals("<init>") && m.getParamCount() > 0));
+        List<FieldData> args = fields(ctor).filter(f -> f.getClassName().equals(type.getName())).collect(Collectors.toList());
+        List<String> params = ctor.getParamTypeNames();
+        int count = args.size();
+        if (params.size() == count + 2 && params.get(count).equals("int")) params = params.subList(0, count);
+        if (!args.stream().map(FieldData::getTypeName).collect(Collectors.toList()).equals(params))
+            throw new IllegalStateException(key + " fields");
+        result.setProperty(key + "Fields", args.stream().map(FieldData::getName).collect(Collectors.joining(",")));
+        return args;
     }
 
     private void tabs() {

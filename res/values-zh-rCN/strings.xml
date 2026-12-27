@@ -24,8 +24,14 @@
     <string name="section_updates">更新</string>
     <string name="transparent_widgets_title">透明小部件头像</string>
     <string name="transparent_widgets_summary">移除小部件头像后的纯色背景。</string>
+    <string name="wallpaper_widget_colors_title">Material 小部件配色</string>
+    <string name="wallpaper_widget_colors_summary">使用从壁纸提取的动态颜色，重启 Muse 后生效。</string>
+    <string name="widget_transparency_title">小部件透明度</string>
+    <string name="widget_transparency_summary">只淡化小部件背景，重启 Muse 后生效。</string>
     <string name="chat_text_title">聊天文字大小</string>
     <string name="chat_text_summary">在系统字体大小基础上缩放聊天文字。</string>
+    <string name="material_colors_title">Material 配色</string>
+    <string name="material_colors_summary">在 Muse 的所有界面使用从壁纸提取的动态颜色。保留已选的聊天主题。</string>
     <string name="name_page_title">名称和状态</string>
     <string name="name_page_summary">显示、层级与透明度</string>
     <string name="hide_name_title">隐藏角色名称</string>

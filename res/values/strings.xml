@@ -27,8 +27,14 @@
     <string name="section_updates">Updates</string>
     <string name="transparent_widgets_title">Transparent widget avatars</string>
     <string name="transparent_widgets_summary">Remove solid avatar background in widgets.</string>
+    <string name="wallpaper_widget_colors_title">Material widget colors</string>
+    <string name="wallpaper_widget_colors_summary">Dynamic colors from your wallpaper. Restart Muse to apply.</string>
+    <string name="widget_transparency_title">Widget transparency</string>
+    <string name="widget_transparency_summary">Fades only the widget background. Restart Muse to apply.</string>
     <string name="chat_text_title">Chat text size</string>
     <string name="chat_text_summary">Resize chat text on top of the system font size.</string>
+    <string name="material_colors_title">Material colors</string>
+    <string name="material_colors_summary">Use dynamic colors from your wallpaper throughout Muse. Your chosen chat theme is kept.</string>
     <string name="name_page_title">Name and activity</string>
     <string name="name_page_summary">Visibility, layer and transparency</string>
     <string name="hide_name_title">Hide agent name</string>
