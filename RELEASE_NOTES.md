@@ -1,5 +1,5 @@
-Changes since 8.2.0.
+Changes since 8.2.1.
 
-- **Network conversations in side panel** now shows the name of the other person's Muse after their own name.
+- **Agent files**: a new Alignment card opens `ALIGNMENT_SYNTHESIS.md`, Muse's own daily summary of how to work with you. It replaces the Proactive card, whose file Muse no longer keeps.
 
 After updating, restart Muse once.

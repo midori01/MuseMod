@@ -80,7 +80,7 @@
     <string name="file_agents">AGENTS</string>
     <string name="file_tools">TOOLS</string>
     <string name="file_heartbeat">HEARTBEAT</string>
-    <string name="file_proactive">PROACTIVE</string>
+    <string name="file_alignment">ALIGNMENT</string>
     <string name="usage_indicator_title">Usage indicator</string>
     <string name="usage_indicator_summary">Show weekly plan and extra token usage above the avatar in chats. Tap it for details, long-press to switch between used and remaining.</string>
     <string name="usage_state_on">On</string>

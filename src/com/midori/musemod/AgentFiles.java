@@ -23,11 +23,12 @@ import java.util.Objects;
 
 // More cards below Soul and Memory on the agent's identity page, drawn with Muse's own card and button.
 final class AgentFiles {
-    private static final String[] NAMES = {"IDENTITY", "USER", "AGENTS", "TOOLS", "HEARTBEAT", "PROACTIVE_PREFERENCES"};
+    private static final String[] NAMES = {"IDENTITY", "USER", "AGENTS", "TOOLS", "HEARTBEAT",
+        "dreams/alignment/derived/ALIGNMENT_SYNTHESIS"};
     private static final int[] TITLES = {R.string.file_identity, R.string.file_user, R.string.file_agents, R.string.file_tools,
-        R.string.file_heartbeat, R.string.file_proactive};
+        R.string.file_heartbeat, R.string.file_alignment};
     private static final int[] ICONS = {R.drawable.ic_badge, R.drawable.ic_person, R.drawable.ic_smart_toy,
-        R.drawable.ic_tune, R.drawable.ic_heartbeat, R.drawable.ic_notifications};
+        R.drawable.ic_tune, R.drawable.ic_heartbeat, R.drawable.ic_align};
     private static final float[] HUES = {0.53f, 0.42f, 0.64f, 0.09f, 0.95f, 0.76f};
     private static final float GAP = 16f;
 
@@ -54,7 +55,7 @@ final class AgentFiles {
     private String label, subtitle;
     private int cards = -1;
 
-    // File name to modified date, only for files that exist.
+    // File path to modified date, only for files that exist.
     private volatile Map<String, String> dates = Collections.emptyMap();
     private volatile Batch batch;
     private Object content;

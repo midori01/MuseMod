@@ -77,7 +77,7 @@
     <string name="file_agents">智能体</string>
     <string name="file_tools">工具</string>
     <string name="file_heartbeat">心跳</string>
-    <string name="file_proactive">主动消息</string>
+    <string name="file_alignment">对齐</string>
     <string name="usage_indicator_title">用量指示器</string>
     <string name="usage_indicator_summary">在聊天头像上方显示每周套餐与额外 token 用量。点击查看详情，长按切换已用与剩余。</string>
     <string name="usage_state_on">已开启</string>

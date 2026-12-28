@@ -77,7 +77,7 @@
     <string name="file_agents">代理程式</string>
     <string name="file_tools">工具</string>
     <string name="file_heartbeat">心跳</string>
-    <string name="file_proactive">主動訊息</string>
+    <string name="file_alignment">對齊</string>
     <string name="usage_indicator_title">用量指示器</string>
     <string name="usage_indicator_summary">在聊天頭像上方顯示每週方案與額外 token 用量。輕觸檢視詳細資料，長按切換已用與剩餘。</string>
     <string name="usage_state_on">已開啟</string>

@@ -77,7 +77,7 @@
     <string name="file_agents">에이전트</string>
     <string name="file_tools">도구</string>
     <string name="file_heartbeat">심장 박동</string>
-    <string name="file_proactive">프로액티브</string>
+    <string name="file_alignment">얼라인먼트</string>
     <string name="usage_indicator_title">사용량 표시기</string>
     <string name="usage_indicator_summary">채팅 아바타 위에 주간 플랜과 추가 토큰 사용량을 표시합니다. 탭하여 상세 보기, 길게 눌러 사용량과 잔여량 전환.</string>
     <string name="usage_state_on">켜짐</string>
