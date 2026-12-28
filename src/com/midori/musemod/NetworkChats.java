@@ -5,6 +5,7 @@ import android.content.res.Resources;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.BidiFormatter;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -285,6 +286,7 @@ final class NetworkChats {
         if (list.isEmpty()) return;
         if (network == 0) strings();
         if (list != panel.list) {
+            BidiFormatter bidi = BidiFormatter.getInstance();
             Map<Object, Chat> old = new HashMap<>();
             for (Chat row : panel.rows) old.put(row.peer, row);
             panel.rows.clear();
@@ -299,7 +301,10 @@ final class NetworkChats {
                 row.time = (Long) activity.get(person);
                 row.chat = chat.get(person);
                 row.text = (String) name.get(person);
-                if (row.text.isEmpty()) row.text = (String) agent.get(person);
+                String museName = (String) agent.get(person);
+                if (row.text.isEmpty()) row.text = museName;
+                else if (!museName.isEmpty() && !museName.equals(row.text))
+                    row.text = bidi.unicodeWrap(row.text) + " \u00b7 " + bidi.unicodeWrap(museName);
                 Object picture = image.get(person);
                 if (picture == null) picture = museAvatar.get(person);
                 if (picture == null) picture = NONE;
