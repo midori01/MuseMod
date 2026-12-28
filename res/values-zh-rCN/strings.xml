@@ -52,6 +52,8 @@
     <string name="app_icon_root">在这个桌面上更换图标需要 root 权限</string>
     <string name="hide_call_title">隐藏通话按钮</string>
     <string name="hide_call_summary">空闲时隐藏聊天右上角电话按钮。</string>
+    <string name="network_chats_title">侧边栏显示网络对话</string>
+    <string name="network_chats_summary">在标签下方列出Muse互联功能的对话记录。建立联系后显示。</string>
     <string name="hide_menu_title">隐藏侧边栏按钮</string>
     <string name="hide_menu_summary">仅限聊天页。在输入框上右滑可打开侧边栏。</string>
     <string name="tabs_title">底部标签栏</string>

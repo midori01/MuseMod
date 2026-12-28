@@ -101,6 +101,7 @@ public class SettingsActivity extends Activity {
     static final String KEY_HIDDEN_TABS = "hidden_tabs";
     static final String KEY_HIDE_MENU = "hide_menu_button";
     static final String KEY_AGENT_FILES = "agent_files";
+    static final String KEY_NETWORK_CHATS = "network_chats";
     static final String KEY_HIDE_CALL_WINDOW = "hide_call_window";
     static final String KEY_HIDE_NAME = "hide_name";
     static final String KEY_HIDE_ACTIVITY = "hide_activity";
@@ -258,6 +259,8 @@ public class SettingsActivity extends Activity {
                 R.string.hide_menu_title, R.string.hide_menu_summary),
             toggleTile(KEY_HIDE_CALL, false, R.drawable.ic_phone_disabled,
                 R.string.hide_call_title, R.string.hide_call_summary),
+            toggleTile(KEY_NETWORK_CHATS, false, R.drawable.ic_forum,
+                R.string.network_chats_title, R.string.network_chats_summary),
             sliderTile(KEY_CHAT_TEXT_SIZE, 100, 80, 150, 5, R.drawable.ic_format_size,
                 R.string.chat_text_title, R.string.chat_text_summary, value -> value + "%"),
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -1080,6 +1083,7 @@ public class SettingsActivity extends Activity {
         titles.put(KEY_HIDE_TABS, getString(R.string.tabs_title));
         titles.put(KEY_HIDE_MENU, getString(R.string.hide_menu_title));
         titles.put(KEY_AGENT_FILES, getString(R.string.agent_files_title));
+        titles.put(KEY_NETWORK_CHATS, getString(R.string.network_chats_title));
         titles.put(KEY_USAGE_INDICATOR, getString(R.string.usage_indicator_title));
         titles.put(KEY_RECORDABLE_CALLS, getString(R.string.recordable_calls_title));
         titles.put(KEY_HIDE_CALL_WINDOW, getString(R.string.hide_call_window_title));

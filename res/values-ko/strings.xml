@@ -52,6 +52,8 @@
     <string name="app_icon_root">이 홈 화면의 아이콘을 바꾸려면 루트 권한이 필요합니다</string>
     <string name="hide_call_title">통화 버튼 숨기기</string>
     <string name="hide_call_summary">대기 중에는 전화 버튼을 숨깁니다.</string>
+    <string name="network_chats_title">사이드 패널에 네트워크 대화 표시</string>
+    <string name="network_chats_summary">탭 아래에 Muse 네트워크 대화 내역을 표시합니다. 연결된 사람이 있으면 나타납니다.</string>
     <string name="hide_menu_title">사이드 패널 버튼 숨기기</string>
     <string name="hide_menu_summary">채팅 화면에만 적용됩니다. 입력창을 오른쪽으로 밀어 여세요.</string>
     <string name="tabs_title">하단 탭</string>

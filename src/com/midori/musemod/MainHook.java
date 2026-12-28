@@ -101,6 +101,7 @@ public class MainHook extends XposedModule {
         PillText.install(classLoader);
         DrawerEntry.install(classLoader, getModuleApplicationInfo());
         AgentFiles.install(classLoader, getModuleApplicationInfo());
+        NetworkChats.install(classLoader);
         AvatarChromaKey.install(classLoader);
         AvatarShape.install(classLoader);
         HookStatus.install(getModuleApplicationInfo());
@@ -125,7 +126,7 @@ public class MainHook extends XposedModule {
         String version = null;
         try {
             Field code = ApplicationInfo.class.getField("longVersionCode");
-            version = "20-" + code.getLong(app) + "-" + code.getLong(module);
+            version = "21-" + code.getLong(app) + "-" + code.getLong(module);
             try (InputStream in = Files.newInputStream(file.toPath())) {
                 Properties cached = new Properties();
                 cached.load(in);

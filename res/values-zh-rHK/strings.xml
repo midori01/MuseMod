@@ -52,6 +52,8 @@
     <string name="app_icon_root">在此主畫面上更換圖示需要 root 權限</string>
     <string name="hide_call_title">隱藏通話按鈕</string>
     <string name="hide_call_summary">閒置時隱藏對話右上角電話按鈕。</string>
+    <string name="network_chats_title">側邊欄顯示網絡對話</string>
+    <string name="network_chats_summary">在分頁下方列出「Muse」網絡的對話記錄。建立聯繫後顯示。</string>
     <string name="hide_menu_title">隱藏側邊欄按鈕</string>
     <string name="hide_menu_summary">只限對話頁。在輸入框上向右滑動可開啟。</string>
     <string name="tabs_title">底部分頁列</string>

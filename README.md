@@ -20,6 +20,12 @@ still lists every tab.
 page only. Swipe right on the message box to open the side panel. On wide
 screens, where the panel sits beside the chat, swipe left to close it.
 
+**Network conversations** (off by default). Adds a "Network · Conversation
+history" section between the tabs and the More group of Muse's side panel, with
+one row per connection, latest activity first. Up to five rows are shown until
+expanded. Tapping a row opens the conversation, and the section is hidden while
+there are no connections. Return to Muse to apply a change.
+
 **Agent files** (off by default). Adds cards for `IDENTITY.md`, `USER.md`,
 `AGENTS.md`, `TOOLS.md`, `HEARTBEAT.md` and `PROACTIVE_PREFERENCES.md` to the
 agent's identity page, next to Muse's own soul and memory cards, and a button

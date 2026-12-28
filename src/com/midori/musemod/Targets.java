@@ -77,6 +77,7 @@ final class Targets {
             t.group("pillSurface", t::pillSurface);
             t.group("drawerEntry", t::drawerEntry);
             t.group("agentFiles", t::agentFiles);
+            t.group("networkChats", t::networkChats);
             t.group("gift", () -> t.header("gift", "hatch-invite-friends-button"));
             t.group("plans", () -> t.header("plans", "hatch-subscription-upsell-button"));
             t.group("usageCta", t::usageCta);
@@ -691,6 +692,159 @@ final class Targets {
             .filter(m -> m.getParamCount() == 2 && m.getParamTypeNames().get(0).equals("boolean")
                 && m.getReturnTypeName().equals("void")));
         method("filesNavigator", find(MethodMatcher.create().paramTypes(composer).returnType(push.getClassName())));
+    }
+
+    private void networkChats() {
+        String pairs = "com.facebook.aura.pairs.";
+        String history = "com.facebook.aura.navigation.key.PairsHistoryScreenKey";
+        String text = "java.lang.String", obj = "java.lang.Object", action = "kotlin.jvm.functions.Function0";
+        MethodData item = method("ncItem", lambda(5, "$tabCount", "$items", "$tabsProgress$delegate",
+            "$onDismissRequest", "$openPanelKey", "$userSession", "$navigator"));
+        MethodData row = method("ncRow0", lambda(2, "$label", "$iconUrl", "$isSavedSpace", "$moveActions", "$isSelected")
+            .flatMap(m -> m.getInvokes().stream()).filter(m -> m.getParamCount() == 19));
+        ClassData rows = row.getDeclaredClass();
+        String composer = row.getParamTypeNames().get(0), modifier = row.getParamTypeNames().get(1);
+        method("ncHeader", rows.getMethods().stream().filter(m -> params(m, composer, modifier, text, action, "int", "int", "boolean")));
+        MethodData divider = method("ncDivider", rows.getMethods().stream()
+            .filter(m -> params(m, composer, modifier, "int", "int", "boolean")));
+        MethodData decoration = method("ncDecoration0", divider.getCallers().stream().filter(m -> params(m, obj, obj, obj, obj)));
+        // Without groups, tabs beyond the reorderable ones follow with no divider.
+        FieldData grouped = one("panel groups", fields(decoration).filter(f -> f.getTypeName().equals("boolean")));
+        result.setProperty("ncLayout", grouped.getClassName());
+        result.setProperty("ncGrouped", grouped.getName());
+        method("ncColumn", named("com.facebook.aura.ui.ReorderableColumnKt").getMethods().stream()
+            .filter(m -> m.getParamCount() == 23 && m.getParamTypeNames().get(0).equals(composer)));
+        method("ncRemember", item.getInvokes().stream().filter(m -> m.getClassName().equals(composer)
+            && params(m) && m.getReturnTypeName().equals(obj)));
+        method("ncUpdate", item.getInvokes().stream().filter(m -> m.getClassName().equals(composer)
+            && params(m, obj) && m.getReturnTypeName().equals("void")));
+
+        MethodData toggle = dex.getMethodData(result.getProperty("panelToggle"));
+        MethodData close = method("ncClose", toggle.getInvokes().stream()
+            .filter(m -> m.getClassName().equals(toggle.getClassName()) && params(m)));
+        MethodData reset = method("ncReset", toggle.getDeclaredClass().getMethods().stream()
+            .filter(m -> params(m) && m.getReturnTypeName().equals("void") && !m.getName().equals("<init>") && !m.equals(close)
+                && fields(m).anyMatch(f -> fields(close).anyMatch(f::equals))));
+        List<MethodData> callers = Stream.concat(close.getCallers().stream(), reset.getCallers().stream())
+            .distinct().collect(Collectors.toList());
+        for (int i = 0; i < callers.size(); i++) result.setProperty("ncCloseCaller" + i, callers.get(i).getDescriptor());
+
+        method("ncIcon", row.getInvokes().stream()
+            .filter(m -> params(m, composer, modifier, text, text, "float", "float", "int", "int", "int", "long", "boolean")));
+        method("ncSpace", row.getInvokes().stream().filter(m -> params(m, composer, modifier, "float")));
+        method("ncChanged", item.getInvokes().stream().filter(m -> m.getClassName().equals(composer)
+            && params(m, obj) && m.getReturnTypeName().equals("boolean")));
+        result.setProperty("ncModifier", one("row modifier", fields(row).filter(f -> f.getClassName().equals(modifier))).getName());
+        ClassData panel = one("side panel", find(MethodMatcher.create().usingStrings("hatch_threads_ACTIVE", "hatch_threads_ARCHIVED")))
+            .getDeclaredClass();
+        MethodData channels = one("channels", panel.getMethods().stream()
+            .filter(m -> params(m, composer, modifier, text, FUNCTION, row.getParamTypeNames().get(10), "int", "int"))
+            .filter(m -> m.getInvokes().stream().anyMatch(i -> i.getName().equals("isEmpty"))));
+        method("ncStart", channels.getInvokes().stream().filter(m -> m.getClassName().equals(composer) && params(m, "int", obj)));
+        method("ncEnd", channels.getInvokes().stream().filter(m -> m.getParamCount() == 2
+            && m.getParamTypeNames().get(1).equals("boolean") && m.getReturnTypeName().equals("void")
+            && m.getParamTypeNames().get(0).equals(m.getClassName())));
+
+        ClassData model = named(pairs + "ConnectionsViewModel");
+        MethodData keys = method("ncKeys", model.getMethods().stream().filter(m -> m.getParamCount() == 1
+            && m.getInvokes().stream().anyMatch(i -> i.getClassName().equals(history) && i.getName().equals("<init>"))
+            && m.getInvokes().stream().anyMatch(i -> i.getClassName().endsWith(".ConnectionsSheetSubject$Person"))));
+        String person = keys.getParamTypeNames().get(0);
+        MethodData ctor = one("connection", named(person).getMethods().stream().filter(m -> m.getName().equals("<init>")));
+        // The mapper stores muse id, display name, agent name, chat session and connection id in that order.
+        List<FieldData> names = fields(ctor).filter(f -> f.getTypeName().equals(text)).collect(Collectors.toList());
+        if (names.size() != 5) throw new IllegalStateException("connection strings");
+        result.setProperty("ncId", names.get(0).getName());
+        result.setProperty("ncName", names.get(1).getName());
+        result.setProperty("ncAgent", names.get(2).getName());
+        result.setProperty("ncChat", names.get(3).getName());
+        result.setProperty("ncActivity", one("last activity", fields(ctor).filter(f -> f.getTypeName().equals("java.lang.Long"))).getName());
+        MethodData screen = one("history screen", find(MethodMatcher.create().usingStrings("pairs-history:", "pairs-history")));
+        MethodData photo = method("ncPhoto", screen.getDeclaredClass().getMethods().stream()
+            .filter(m -> fields(m).anyMatch(f -> f.getClassName().equals(person)))
+            .flatMap(m -> m.getInvokes().stream()).filter(m -> params(m, composer, modifier, ctor.getParamTypeNames().get(5),
+                "float", "int", "int", "long")));
+        MethodData avatar = method("ncMuseAvatar", screen.getDeclaredClass().getMethods().stream()
+            .filter(m -> params(m, composer, modifier, photo.getParamTypeNames().get(2), "float", "int", "int")));
+        method("ncSquare", avatar.getInvokes().stream().filter(m -> params(m, modifier, "float")
+            && m.getReturnTypeName().equals(modifier)));
+        List<FieldData> images = fields(ctor).filter(f -> f.getTypeName().equals(photo.getParamTypeNames().get(2)))
+            .collect(Collectors.toList());
+        result.setProperty("ncImage", images.get(0).getName());
+        result.setProperty("ncAvatar", images.get(1).getName());
+        result.setProperty("ncHistory", one("history key", keys.getReturnType().getFields().stream()
+            .filter(f -> f.getTypeName().equals(history))).getName());
+        result.setProperty("ncSheet", one("sheet key", keys.getReturnType().getFields().stream()
+            .filter(f -> !f.getTypeName().equals(person) && !f.getTypeName().equals(history))).getName());
+        MethodData key = method("ncKey", named(history).getMethods().stream().filter(m -> m.getName().equals("<init>")
+            && params(m, text, text, text, "boolean")));
+        List<FieldData> ids = fields(key).filter(f -> f.getTypeName().equals(text)).collect(Collectors.toList());
+        result.setProperty("ncMuse", ids.get(0).getName());
+        result.setProperty("ncKeyChat", ids.get(1).getName());
+
+        ClassData store = named(pairs + "ConnectionsTabStore");
+        String session = result.getProperty("session");
+        ClassData prefetch = named(pairs + "ConnectionsTabPrefetcher");
+        MethodData fetch = method("ncFetch", prefetch.getMethods().stream().filter(m -> m.getParamCount() == 2
+            && m.getParamTypeNames().get(0).equals(session)));
+        result.setProperty("ncPrefetch", one("prefetcher", prefetch.getFields().stream()
+            .filter(f -> f.getTypeName().equals(prefetch.getName()))).getName());
+        method("ncAvailable", fetch.getInvokes().stream().filter(m -> params(m) && m.getReturnTypeName().equals("boolean")));
+        method("ncActive", named("com.facebook.aura.auth.session.AuraSessionManagerImpl").getMethods().stream()
+            .filter(m -> Modifier.isStatic(m.getModifiers()) && params(m) && m.getReturnTypeName().equals(session)));
+        method("ncStore", fetch.getInvokes().stream().filter(m -> m.getReturnTypeName().equals(store.getName())));
+        MethodData loaded = method("ncLoaded", fetch.getInvokes().stream().filter(m -> m.getClassName().equals(store.getName()) && params(m)));
+        MethodData collector = dex.getMethodData(result.getProperty("chatCollect"));
+        String flow = collector.getParamTypeNames().get(3);
+        method("ncObserve", collector.getDeclaredClass().getMethods().stream().filter(m -> params(m, composer, flow)
+            && m.getReturnTypeName().equals(obj) && m.getInvokes().contains(collector)));
+        FieldData context = one("empty context", fields(collector).filter(f -> f.getTypeName().equals(f.getClassName())
+            && implementing(f.getDeclaredClass(), collector.getParamTypeNames().get(2))));
+        result.setProperty("ncContext", context.getClassName());
+        result.setProperty("ncContextField", context.getName());
+        result.setProperty("ncFlow", one("directory flow", model.getMethods().stream().filter(m -> !m.getName().equals("<init>"))
+            .flatMap(Targets::fields).filter(f -> f.getClassName().equals(store.getName()) && f.getTypeName().equals(flow))).getName());
+        String continuation = fetch.getParamTypeNames().get(1);
+        method("ncRefresh", fetch.getInvokes().stream().filter(m -> params(m, store.getName(), continuation)));
+        ClassData page = named(store.getName() + "$loadMoreConnections$2");
+        method("ncNext", store.getMethods().stream().filter(m -> params(m, continuation)
+            && m.getInvokes().stream().anyMatch(i -> i.getClassName().equals(page.getName()))));
+        MethodData merge = one("page merge", page.getMethods().stream().filter(m -> m.getName().equals("invokeSuspend")));
+        result.setProperty("ncFailure", one("coroutine failure", merge.getInvokes().stream()
+            .filter(m -> params(m, obj) && m.getReturnTypeName().equals("void")).flatMap(Targets::fields)
+            .filter(f -> f.getName().equals("exception") && f.getTypeName().equals("java.lang.Throwable"))).getClassName());
+        // Load-more merges people first, then groups and the ordered list of ids.
+        result.setProperty("ncPeople", fields(merge).filter(f -> f.getClassName().equals(loaded.getReturnTypeName())
+            && f.getTypeName().equals("java.util.List")).findFirst().get().getName());
+        result.setProperty("ncCursor", one("cursor", fields(merge).filter(f -> f.getClassName().equals(loaded.getReturnTypeName())
+            && f.getTypeName().equals(text))).getName());
+        ClassData repo = named(pairs + "PairsRepository");
+        method("ncRepo", repo.getMethods().stream().filter(m -> params(m, session) && m.getReturnTypeName().equals(repo.getName())));
+        MethodData lookup = method("ncDetail", find(MethodMatcher.create().usingStrings("ConnectionsInfoViewModel"))
+            .flatMap(m -> m.getInvokes().stream()).filter(m -> m.getClassName().equals(repo.getName()) && params(m, text, continuation)));
+        MethodData info = one("connection detail", lookup.getInvokes().stream().filter(m -> m.getName().equals("<init>")
+            && m.getParamCount() == 3 && m.getParamTypeNames().subList(0, 2).equals(Arrays.asList(text, text))));
+        List<FieldData> detail = fields(info).filter(f -> f.getTypeName().equals(text)).collect(Collectors.toList());
+        result.setProperty("ncInfo", info.getClassName());
+        result.setProperty("ncConnection", detail.get(0).getName());
+        result.setProperty("ncSession", detail.get(1).getName());
+
+        MethodData tile = one("network tile", named(pairs + "ConnectionsTabScreenKt").getMethods().stream()
+            .filter(m -> params(m, composer, modifier, keys.getReturnTypeName(), action, "int", "int")));
+        MethodData labels = one("panel labels", panel.getMethods().stream()
+            .filter(m -> params(m, composer, modifier, text, "int", "int", "boolean"))
+            .flatMap(m -> m.getInvokes().stream()).filter(m -> m.getName().equals("<init>") && params(m, text, "int"))
+            .flatMap(m -> m.getDeclaredClass().getMethods().stream()).filter(m -> m.getName().equals("invoke")));
+        MethodData more = one("show more", find(MethodMatcher.create().usingStrings("connections-collaborating:")));
+        MethodData less = one("show less", find(MethodMatcher.create().paramTypes(composer, modifier, action, "int", "int", "int",
+            "boolean", "boolean")).filter(m -> m.getDeclaredClass().getMethods().stream().anyMatch(i ->
+                params(i, composer, modifier, text, "int", "int", "boolean", "boolean", "boolean"))));
+        method("ncString", tile.getInvokes().stream().filter(m -> params(m, composer, "int") && m.getReturnTypeName().equals(text)));
+        // Only the panel label lambda references the translated Network string.
+        result.setProperty("ncStrings", Stream.of(screen, tile, labels, more, less)
+            .flatMap(m -> m.getUsingNumbers().stream()).filter(n -> n.getBitWidth() == 32)
+            .map(n -> n.intValue()).filter(i -> i >>> 24 == 0x7f)
+            .distinct().map(String::valueOf).collect(Collectors.joining(",")));
     }
 
     private static boolean implementing(ClassData type, String wanted) {

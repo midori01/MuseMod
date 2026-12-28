@@ -52,6 +52,8 @@
     <string name="app_icon_root">このホーム画面のアイコンを変えるにはroot権限が必要です</string>
     <string name="hide_call_title">通話ボタンを非表示</string>
     <string name="hide_call_summary">待機中は右上の電話ボタンを非表示にします。</string>
+    <string name="network_chats_title">サイドパネルのネットワーク会話</string>
+    <string name="network_chats_summary">タブの下にMuseネットワークの会話履歴を並べます。つながりができると表示されます。</string>
     <string name="hide_menu_title">サイドパネルボタンを非表示</string>
     <string name="hide_menu_summary">チャット画面のみ。入力欄を右にスワイプすると開けます。</string>
     <string name="tabs_title">下部のタブ</string>

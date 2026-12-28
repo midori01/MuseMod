@@ -55,6 +55,8 @@
     <string name="app_icon_root">Root access is needed to change the icon on this home screen</string>
     <string name="hide_call_title">Hide call button</string>
     <string name="hide_call_summary">Hide the phone button while idle.</string>
+    <string name="network_chats_title">Network conversations in side panel</string>
+    <string name="network_chats_summary">Lists your Muse Network conversations below the tabs. Shown once you have a connection.</string>
     <string name="hide_menu_title">Hide side panel button</string>
     <string name="hide_menu_summary">Chat page only. Swipe right on the message box to open the panel.</string>
     <string name="tabs_title">Bottom tabs</string>
