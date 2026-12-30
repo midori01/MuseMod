@@ -8,6 +8,7 @@
     <string name="hooks_status">フック %1$d/%2$d · Muse %3$s</string>
     <string name="hooks_unknown">Museを開くとフックの状態を確認できます</string>
     <string name="hooks_drawer">サイドパネルのMuseMod</string>
+    <string name="hooks_peer_images">相手のMuseの画像</string>
     <string name="update_checking">確認中…</string>
     <string name="update_latest">最新版です</string>
     <string name="update_available">%1$s に更新</string>

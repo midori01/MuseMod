@@ -8,6 +8,7 @@
     <string name="hooks_status">Hook %1$d/%2$d · Muse %3$s</string>
     <string name="hooks_unknown">打开 Muse 后可检查 Hook 状态</string>
     <string name="hooks_drawer">侧边栏 MuseMod 入口</string>
+    <string name="hooks_peer_images">对方 Muse 的图片</string>
     <string name="update_checking">正在检查…</string>
     <string name="update_latest">已是最新版本</string>
     <string name="update_available">更新至 %1$s</string>

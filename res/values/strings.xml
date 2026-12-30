@@ -11,6 +11,7 @@
     <string name="hooks_status">Hooks %1$d/%2$d · Muse %3$s</string>
     <string name="hooks_unknown">Open Muse to check the hooks</string>
     <string name="hooks_drawer">MuseMod in the side panel</string>
+    <string name="hooks_peer_images">Images from other Muses</string>
     <string name="update_checking">Checking…</string>
     <string name="update_latest">Up to date</string>
     <string name="update_available">Update to %1$s</string>

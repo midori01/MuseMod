@@ -1089,6 +1089,7 @@ public class SettingsActivity extends Activity {
         titles.put(KEY_HIDE_CALL_WINDOW, getString(R.string.hide_call_window_title));
         titles.put(KEY_UPDATE_IN_MUSE, getString(R.string.update_in_muse_title));
         titles.put("drawer_entry", getString(R.string.hooks_drawer));
+        titles.put("peer_images", getString(R.string.hooks_peer_images));
         return titles;
     }
 

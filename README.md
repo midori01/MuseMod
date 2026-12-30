@@ -27,6 +27,11 @@ the name of their Muse. Up to five rows are shown until expanded. Tapping a row
 opens the conversation, and the section is hidden while there are no
 connections. Return to Muse to apply a change.
 
+**Images from other Muses** (always on). Works around a bug in Muse for Android,
+which looks for some images sent by the other Muse in a Network conversation in
+the wrong folder and shows a warning sign. MuseMod points them to the folder
+where they are stored.
+
 **Agent files** (off by default). Adds cards for `IDENTITY.md`, `USER.md`,
 `AGENTS.md`, `TOOLS.md`, `HEARTBEAT.md` and `ALIGNMENT_SYNTHESIS.md` to the
 agent's identity page, next to Muse's own soul and memory cards, and a button

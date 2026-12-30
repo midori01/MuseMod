@@ -78,6 +78,7 @@ final class Targets {
             t.group("drawerEntry", t::drawerEntry);
             t.group("agentFiles", t::agentFiles);
             t.group("networkChats", t::networkChats);
+            t.group("peerImages", t::peerImages);
             t.group("gift", () -> t.header("gift", "hatch-invite-friends-button"));
             t.group("plans", () -> t.header("plans", "hatch-subscription-upsell-button"));
             t.group("usageCta", t::usageCta);
@@ -751,9 +752,7 @@ final class Targets {
             && m.getInvokes().stream().anyMatch(i -> i.getClassName().endsWith(".ConnectionsSheetSubject$Person"))));
         String person = keys.getParamTypeNames().get(0);
         MethodData ctor = one("connection", named(person).getMethods().stream().filter(m -> m.getName().equals("<init>")));
-        // The mapper stores muse id, display name, agent name, chat session and connection id in that order.
-        List<FieldData> names = fields(ctor).filter(f -> f.getTypeName().equals(text)).collect(Collectors.toList());
-        if (names.size() != 5) throw new IllegalStateException("connection strings");
+        List<FieldData> names = connectionStrings(ctor);
         result.setProperty("ncId", names.get(0).getName());
         result.setProperty("ncName", names.get(1).getName());
         result.setProperty("ncAgent", names.get(2).getName());
@@ -845,6 +844,37 @@ final class Targets {
             .flatMap(m -> m.getUsingNumbers().stream()).filter(n -> n.getBitWidth() == 32)
             .map(n -> n.intValue()).filter(i -> i >>> 24 == 0x7f)
             .distinct().map(String::valueOf).collect(Collectors.joining(",")));
+    }
+
+    // The constructor stores muse id, display name, agent name, chat session and connection id in that order.
+    private static List<FieldData> connectionStrings(MethodData constructor) {
+        List<FieldData> names = fields(constructor).filter(f -> f.getTypeName().equals("java.lang.String")).collect(Collectors.toList());
+        if (names.size() != 5) throw new IllegalStateException("connection strings");
+        return names;
+    }
+
+    private void peerImages() {
+        String text = "java.lang.String";
+        MethodData screen = one("history screen", find(MethodMatcher.create().usingStrings("pairs-history:", "pairs-history")));
+        MethodData row = one("history row", screen.getDeclaredClass().getMethods().stream()
+            .filter(m -> m.getParamCount() == 8 && m.getParamTypeNames().get(5).equals(FUNCTION)));
+        result.setProperty("peerRow0", row.getDescriptor());
+        List<MethodData> callers = row.getCallers().stream().distinct().collect(Collectors.toList());
+        for (int i = 0; i < callers.size(); i++) result.setProperty("peerCaller" + i, callers.get(i).getDescriptor());
+        MethodData connection = one("history connection", named(row.getParamTypeNames().get(3)).getMethods().stream()
+            .filter(m -> m.getName().equals("<init>")));
+        result.setProperty("peerChat", connectionStrings(connection).get(3).getName());
+        MethodData message = method("peerMessage", named(row.getParamTypeNames().get(4)).getMethods().stream()
+            .filter(m -> m.getName().equals("<init>") && m.getParamCount() == 6));
+        List<String> types = message.getParamTypeNames();
+        if (!types.equals(Arrays.asList(text, "long", types.get(2), text, "long", "long"))) throw new IllegalStateException("history message");
+        // The constructor stores its arguments in order.
+        List<FieldData> stored = fields(message).filter(f -> types.contains(f.getTypeName())).collect(Collectors.toList());
+        for (int i = 0; i < types.size(); i++) {
+            if (stored.size() != types.size() || !stored.get(i).getTypeName().equals(types.get(i)))
+                throw new IllegalStateException("history message fields");
+            result.setProperty("peerField" + i, stored.get(i).getName());
+        }
     }
 
     private static boolean implementing(ClassData type, String wanted) {

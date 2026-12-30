@@ -1,5 +1,5 @@
-Changes since 8.2.1.
+Changes since 8.2.2.
 
-- **Agent files**: a new Alignment card opens `ALIGNMENT_SYNTHESIS.md`, Muse's own daily summary of how to work with you. It replaces the Proactive card, whose file Muse no longer keeps.
+- Works around a bug in Muse for Android: images sent by the other Muse in a Network conversation could show only a warning sign, because Muse looks for them in the wrong folder. This also happens without MuseMod. They now load.
 
 After updating, restart Muse once.
