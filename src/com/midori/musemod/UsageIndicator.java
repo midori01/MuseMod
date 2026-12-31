@@ -69,7 +69,7 @@ final class UsageIndicator {
     private static Method userPrefs, getString;
     private static Object metrics, shownHeader;
     private static float[] anchor;
-    private static boolean centered;
+    private static boolean centered, enlarged;
     private static float slideFrom;
     private static long slideStart;
     private static WeakReference<Object> navigator = new WeakReference<>(null);
@@ -281,7 +281,9 @@ final class UsageIndicator {
             if (view.getVisibility() != View.VISIBLE) {
                 view.setAlpha(0f);
                 view.setVisibility(View.VISIBLE);
-                view.animate().alpha(alpha).setDuration(150).start();
+                // Muse reports the large size once more right after shrinking the avatar.
+                view.animate().alpha(alpha).setStartDelay(enlarged ? 300 : 0).setDuration(150).start();
+                enlarged = false;
             } else if (transparency != shownTransparency) {
                 view.animate().cancel();
                 view.setAlpha(alpha);
@@ -304,8 +306,9 @@ final class UsageIndicator {
         if (anchor == null) {
             if (shownHeader != metrics || !avatarHidden()) return false;
             anchor = parseRect(getValue.invoke(pillBounds));
-        } else if (anchor[2] - anchor[0] > dp(label, 200)) {
-            // The expanded call avatar is several times its usual size.
+        } else if (anchor[2] - anchor[0] > dp(label, 105)) {
+            // At rest the avatar is 100dp at most. Calls and the level-up animation enlarge it.
+            enlarged = true;
             return false;
         }
         Object key = current.invoke(nav, true);

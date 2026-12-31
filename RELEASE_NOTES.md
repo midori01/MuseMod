@@ -1,5 +1,5 @@
-Changes since 8.2.2.
+Changes since 8.2.3.
 
-- Works around a bug in Muse for Android: images sent by the other Muse in a Network conversation could show only a warning sign, because Muse looks for them in the wrong folder. This also happens without MuseMod. They now load.
+- The usage indicator now hides whenever Muse enlarges the avatar. With smaller avatar sizes it stayed on screen during the level-up animation. It now also hides during calls, not only when the call avatar fills the screen.
 
 After updating, restart Muse once.
